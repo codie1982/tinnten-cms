@@ -478,7 +478,7 @@ function ScopeEditor({ label, scopeKey, w, type, showGlobalToggle, showLocationA
         {showGlobalToggle && (
           <ToggleRow
             label="Global ürün aramasına izin ver"
-            hint="Firma kataloğunda sonuç yoksa Tinnten geneline düşer. Güvenlik politikasına yazılır."
+            hint="Firma kataloğunda sonuç yoksa Mutiba geneline düşer. Güvenlik politikasına yazılır."
             checked={scope.allowGlobalProductSearch}
             onChange={(v) => set({ allowGlobalProductSearch: v })}
           />

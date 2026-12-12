@@ -340,7 +340,7 @@ export default function SignIn() {
         <div className="px-8 py-10">
           <div className="mb-8 text-center">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              tinnten CMS
+              Mutiba CMS
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               {mfaChallenge
@@ -452,7 +452,7 @@ export default function SignIn() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="ornek@tinten.ai"
+                  placeholder="ornek@mutiba.com"
                   {...register('email')}
                   className={cn(
                     'w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground',

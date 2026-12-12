@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_SITE_ORIGIN } from '@/config/public-web';
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -615,11 +616,10 @@ function NewsDetailPageInner({ params }) {
   }
 
   // Public sayfa linki: {site}/{locale}/discovery/{kategori-slug}/{haber-slug}
-  const PUBLIC_SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://tinten.ai').replace(/\/+$/, '');
   const catSlug = doc?.categoryId?.slug || null;
   const publicLocale = (doc?.countryCode || country || 'tr').toLowerCase();
   const publicUrl = !isNew && doc?.slug && catSlug
-    ? `${PUBLIC_SITE}/${publicLocale}/discovery/${catSlug}/${doc.slug}`
+    ? `${PUBLIC_SITE_ORIGIN}/${publicLocale}/discovery/${catSlug}/${doc.slug}`
     : null;
 
   /* ─── content editor based on type ─── */

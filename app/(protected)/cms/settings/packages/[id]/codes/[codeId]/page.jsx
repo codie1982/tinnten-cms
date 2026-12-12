@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_PROMO_ORIGIN } from '@/config/public-web';
 import { use, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -94,7 +95,7 @@ export default function PackageCodeDashboardPage({ params }) {
     : Math.max(Number(code.maxRedemptions) - Number(code.redeemedCount || 0), 0);
 
   const copyLink = async () => {
-    const base = String(process.env.NEXT_PUBLIC_FRONTEND_URL || 'https://tinten.ai').replace(/\/+$/, '');
+    const base = PUBLIC_PROMO_ORIGIN;
     await navigator.clipboard.writeText(`${base}/onboarding?ref=${encodeURIComponent(code.code)}&openWizard=1`);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);

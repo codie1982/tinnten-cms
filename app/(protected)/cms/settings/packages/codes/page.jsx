@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_PROMO_ORIGIN } from '@/config/public-web';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -335,7 +336,7 @@ export default function PackageCodesPage({ packageId, packageData }) {
   };
 
   const copyLink = async (item) => {
-    const base = String(process.env.NEXT_PUBLIC_FRONTEND_URL || 'https://tinten.ai').replace(/\/+$/, '');
+    const base = PUBLIC_PROMO_ORIGIN;
     const url = `${base}/onboarding?ref=${encodeURIComponent(item.code)}&openWizard=1`;
     await navigator.clipboard.writeText(url);
     setCopiedCode(item._id);

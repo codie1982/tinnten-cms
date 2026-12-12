@@ -38,7 +38,7 @@ export function PublishStep({ w }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <span className="inline-flex items-center gap-2"><Globe className="size-4" />Tinnten Yayını</span>
+            <span className="inline-flex items-center gap-2"><Globe className="size-4" />Mutiba Yayını</span>
           </CardTitle>
           <CardToolbar>
             <Badge variant={p.allowGuest ? 'success' : 'muted'}>

@@ -1,5 +1,6 @@
 'use client';
 
+import { DEFAULT_MAIL_FROM } from '@/config/public-web';
 import { Loader2, Megaphone, CalendarClock, Repeat, ShieldCheck } from 'lucide-react';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetBody, SheetFooter,
@@ -154,7 +155,7 @@ export function CampaignPublishSheet({
   const effDuration = isFinished ? 0 : Number(form.schedule.durationMinutes) || 0;
   const rate = Number(form.sendConfig.ratePerSec) || 5;
   const etaMin = target ? Math.max(1, Math.ceil(target / rate / 60)) : 0;
-  const sender = form.sendConfig.fromAddress?.trim() || 'no-reply@tinten.ai';
+  const sender = form.sendConfig.fromAddress?.trim() || DEFAULT_MAIL_FROM;
   const unitUsesClock = RECURRENCE_UNITS.find((u) => u.value === rec.unit)?.clock !== false;
 
   // Yayılma süresi "ne zaman" seçiminden BAĞIMSIZ: "hemen başla ama 24 saate
@@ -493,7 +494,7 @@ export function CampaignPublishSheet({
                 <label className="mb-1 block text-xs text-muted-foreground">
                   Gönderen (boş = varsayılan; yalnız doğrulanmış alan adı)
                 </label>
-                <Input value={form.sendConfig.fromAddress} placeholder='örn. "Tinnten Basın" <press@tinten.ai>'
+                <Input value={form.sendConfig.fromAddress} placeholder='örn. "Mutiba Basın" <press@mutiba.com>'
                   onChange={(e) => setSC('fromAddress', e.target.value)} />
               </div>
               <div className="w-52">

@@ -187,7 +187,7 @@ export function CmsSidebar({ mobileOpen = false, onClose }) {
             t
           </span>
           <span className="text-[15px] font-bold tracking-tight text-foreground">
-            tinnten <span className="text-primary">CMS</span>
+            Mutiba <span className="text-primary">CMS</span>
           </span>
           {/* Mobile close */}
           <button
@@ -207,7 +207,7 @@ export function CmsSidebar({ mobileOpen = false, onClose }) {
 
         {/* Footer */}
         <div className="shrink-0 border-t border-border px-5 py-3">
-          <p className="text-[11px] text-muted-foreground">tinnten CMS · v1.0</p>
+          <p className="text-[11px] text-muted-foreground">Mutiba CMS · v1.0</p>
         </div>
       </aside>
     </>

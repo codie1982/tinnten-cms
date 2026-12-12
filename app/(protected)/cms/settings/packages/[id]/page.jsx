@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_STOREFRONT_ORIGIN } from '@/config/public-web';
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -88,9 +89,8 @@ const emptyI18n = () => {
 };
 
 // Unlisted ("özel/link ile") paketin paylaşım linki — storefront (tinnten-nextjs) /paket/[token]
-// sayfasına gider. Base URL NEXT_PUBLIC_STOREFRONT_URL ile ayarlanır (fallback: prod domain).
-const STOREFRONT_URL = (process.env.NEXT_PUBLIC_STOREFRONT_URL || 'https://tinnten.com').replace(/\/$/, '');
-const shareUrl = (token) => `${STOREFRONT_URL}/paket/${token}`;
+// sayfasına gider.
+const shareUrl = (token) => `${PUBLIC_STOREFRONT_ORIGIN}/paket/${token}`;
 
 const emptyStorageCostRates = createDefaultStorageCostRates;
 

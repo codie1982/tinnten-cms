@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_SITE_ORIGIN } from '@/config/public-web';
 import { useEffect, useState } from 'react';
 import Image from '@tiptap/extension-image';
 import TiptapLink from '@tiptap/extension-link';
@@ -187,7 +188,7 @@ export function MailTemplateEditor({ value, onChange, variables = [] }) {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [ctaForm, setCtaForm] = useState({
     text: 'Hemen Başla',
-    href: 'https://tinten.ai/register',
+    href: `${PUBLIC_SITE_ORIGIN}/tr/register`,
     track: '',
     bg: '#1F2937',
   });
@@ -256,7 +257,7 @@ export function MailTemplateEditor({ value, onChange, variables = [] }) {
   const openCtaDialog = () => {
     setCtaForm({
       text: 'Hemen Başla',
-      href: 'https://tinten.ai/register',
+      href: `${PUBLIC_SITE_ORIGIN}/tr/register`,
       track: '',
       bg: '#1F2937',
     });

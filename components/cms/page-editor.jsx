@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLIC_SITE_ORIGIN } from '@/config/public-web';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -99,7 +100,7 @@ export function PageEditor({ pageId: initialPageId = null }) {
   const normalizedRoute = `/${form.routePath.split('/').filter(Boolean).join('/')}`.replace(/\/$/, '') || '';
   const effectiveSlug = slugify(form.slug || form.title);
   const fullPath = `${normalizedRoute}/${effectiveSlug}`.replace(/\/{2,}/g, '/');
-  const publicUrl = `https://tinten.ai/${locale}${fullPath}`;
+  const publicUrl = `${PUBLIC_SITE_ORIGIN}/${locale}${fullPath}`;
   const seoTitle = form.seo.title || form.title || 'Sayfa başlığı';
   const seoDescription = form.seo.description || form.description || 'Sayfa açıklaması';
   const payload = useMemo(() => ({ ...form, slug: effectiveSlug, routePath: normalizedRoute || '' }), [form, effectiveSlug, normalizedRoute]);

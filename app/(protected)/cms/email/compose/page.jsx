@@ -1,5 +1,6 @@
 'use client';
 
+import { DIRECT_MAIL_SENDERS } from '@/config/public-web';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -26,12 +27,7 @@ import {
   usePreviewDirectMailMutation,
 } from '@/redux/services';
 
-// Sabit gönderen adresleri — yeni adres için bu diziye satır ekleyin.
-// no-reply@tinten.ai (tireli) backend'in doğrulanmış SES gönderenidir (MAIL_FROM).
-const FROM_ADDRESSES = [
-  { value: 'no-reply@tinten.ai', label: 'Bildirim · no-reply@tinten.ai' },
-  { value: 'engin.erol@tinten.ai', label: 'Engin Erol · engin.erol@tinten.ai' },
-];
+const FROM_ADDRESSES = DIRECT_MAIL_SENDERS.map((sender) => ({ value: sender, label: sender }));
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10MB / dosya
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -180,7 +176,7 @@ export default function ComposeMailPage() {
       <PageHeader
         section="Email"
         title="Yeni Mail"
-        description="@tinten.ai adreslerinden zengin içerikli, ekli e-posta gönderin"
+        description="Doğrulanmış gönderici adreslerinden ekli e-posta gönderin"
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={openPreview} disabled={previewing || sending}>
