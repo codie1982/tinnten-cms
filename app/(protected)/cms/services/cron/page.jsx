@@ -106,7 +106,7 @@ function StatusSection({ authorized }) {
       </div>
 
       {stats.isError ? (
-        <Alert variant="destructive"><AlertTitle>Cron servisine ulaşılamadı</AlertTitle><AlertDescription>Köprü (tinnten-server /cron) veya cron servisi çalışmıyor olabilir.</AlertDescription></Alert>
+        <Alert variant="destructive"><AlertTitle>Cron servisine ulaşılamadı</AlertTitle><AlertDescription>CMS API köprüsü (/cron) veya zamanlanmış görev servisi çalışmıyor olabilir.</AlertDescription></Alert>
       ) : (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {stat('Toplam Görev', s?.totalJobs ?? 0)}
@@ -642,7 +642,7 @@ function CronServicePageInner() {
       <PageHeader
         section="Servisler"
         title="Cron Servisi"
-        description="tinnten-cron: zamanlanmış görevler, çalışma geçmişi ve sağlık"
+        description="Zamanlanmış görevler, çalışma geçmişi ve servis durumu"
       />
 
       <div className="grid gap-5 lg:grid-cols-[240px_1fr]">

@@ -40,6 +40,8 @@ export default withAuth(
 );
 
 export const config = {
-  // /login, /api/auth/*, /_next/*, favicon ve statik dosyalar hariç her şeyi koru
-  matcher: ['/((?!login|api/auth|_next/static|_next/image|favicon.ico).*)'],
+  // Giriş sayfası, oturum uçları, Next.js çıktıları ve tarayıcı ikonları herkese açık.
+  matcher: [
+    '/((?!login|api/auth|_next/static|_next/image|favicon\\.ico$|media/app/(?:apple-touch-icon|favicon-16x16|favicon-32x32)\\.png$).*)',
+  ],
 };

@@ -13,11 +13,23 @@ export const PUBLIC_STOREFRONT_ORIGIN = trimOrigin(process.env.NEXT_PUBLIC_STORE
 
 /** Public display options for sender identities verified and allowed by the backend. */
 export const DEFAULT_MAIL_FROM = process.env.NEXT_PUBLIC_MAIL_FROM?.trim()
-  || (PUBLIC_SITE_ORIGIN === 'https://tinten.ai' || PUBLIC_SITE_ORIGIN === 'https://www.tinten.ai'
-    ? '"TintenAI" <no-reply@tinten.ai>'
-    : '"Mutiba" <no-reply@mutiba.com>');
+  || '"Mutiba" <no-reply@mutiba.com>';
+
+const LEGACY_MAIL_FROM = '"Mutiba" <no-reply@tinten.ai>';
+
+const getSenderAddress = (value) => (/<([^<>]+)>$/.exec(value)?.[1] || value).trim().toLowerCase();
 
 export const DIRECT_MAIL_SENDERS = [...new Set([
   DEFAULT_MAIL_FROM,
   ...(process.env.NEXT_PUBLIC_DIRECT_MAIL_SENDERS || '').split(',').map((sender) => sender.trim()).filter(Boolean),
 ])];
+if (!DIRECT_MAIL_SENDERS.some((sender) => getSenderAddress(sender) === getSenderAddress(LEGACY_MAIL_FROM))) {
+  DIRECT_MAIL_SENDERS.push(LEGACY_MAIL_FROM);
+}
+
+/** Resolve an inbox handoff to a configured From, preferring an exact saved selection. */
+export const findConfiguredMailSender = (value) => {
+  const sender = String(value || '').trim();
+  if (DIRECT_MAIL_SENDERS.includes(sender)) return sender;
+  return DIRECT_MAIL_SENDERS.find((option) => getSenderAddress(option) === getSenderAddress(sender));
+};

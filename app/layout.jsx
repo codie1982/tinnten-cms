@@ -20,6 +20,15 @@ export const metadata = {
     template: '%s | Mutiba CMS',
     default: 'Mutiba CMS', // a default is required when creating a template
   },
+  description: 'Mutiba yönetim paneli',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/media/app/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/media/app/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+    ],
+    apple: [{ url: '/media/app/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export default async function RootLayout({ children }) {

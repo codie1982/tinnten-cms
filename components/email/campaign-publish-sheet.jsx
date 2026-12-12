@@ -494,7 +494,7 @@ export function CampaignPublishSheet({
                 <label className="mb-1 block text-xs text-muted-foreground">
                   Gönderen (boş = varsayılan; yalnız doğrulanmış alan adı)
                 </label>
-                <Input value={form.sendConfig.fromAddress} placeholder='örn. "Mutiba Basın" <press@mutiba.com>'
+                <Input value={form.sendConfig.fromAddress} placeholder={DEFAULT_MAIL_FROM}
                   onChange={(e) => setSC('fromAddress', e.target.value)} />
               </div>
               <div className="w-52">

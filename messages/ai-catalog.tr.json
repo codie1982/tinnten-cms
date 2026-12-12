@@ -9,6 +9,7 @@
   },
   "typesHelp": "Model tipi API yeteneğini, roller ise asistan içindeki kullanım amacını belirtir. Görsel anlama, resim üretimiyle aynı şey değildir.",
   "mediaPending": "Bu katalogdan asistana resim/video üretim modeli atama henüz etkin değildir. Tip tanımı üretim servisini veya medya tarifesini açmaz.",
-  "decisionHelp": "Jev, Vercel değerlendirme API’sini kullanır; sohbet modeli değildir. Karar rolü ve Tinnten yönetimli bağlantısı ile çalışır.",
+  "managedConnection": "Mutiba yönetimli",
+  "decisionHelp": "Jev, Vercel değerlendirme API’sini kullanır; sohbet modeli değildir. Karar rolü ve Mutiba yönetimli bağlantıyla çalışır.",
   "unknownType": "Tip bilinmiyor"
 }

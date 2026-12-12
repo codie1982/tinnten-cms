@@ -1,6 +1,6 @@
 'use client';
 
-import { DIRECT_MAIL_SENDERS } from '@/config/public-web';
+import { DEFAULT_MAIL_FROM, DIRECT_MAIL_SENDERS, findConfiguredMailSender } from '@/config/public-web';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -26,8 +26,6 @@ import {
   useSendDirectMailMutation,
   usePreviewDirectMailMutation,
 } from '@/redux/services';
-
-const FROM_ADDRESSES = DIRECT_MAIL_SENDERS.map((sender) => ({ value: sender, label: sender }));
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10MB / dosya
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,7 +65,7 @@ export default function ComposeMailPage() {
   const [sendDirectMail, { isLoading: sending }] = useSendDirectMailMutation();
   const [previewDirectMail, { isLoading: previewing }] = usePreviewDirectMailMutation();
 
-  const [from, setFrom] = useState(FROM_ADDRESSES[0].value);
+  const [from, setFrom] = useState(DEFAULT_MAIL_FROM);
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState('');
   const [bodyHtml, setBodyHtml] = useState('');
@@ -83,8 +81,8 @@ export default function ComposeMailPage() {
     if (draft.to != null) setTo(String(draft.to));
     if (draft.subject != null) setSubject(String(draft.subject));
     if (draft.html != null) setBodyHtml(String(draft.html));
-    // Yalnızca izinli (SES doğrulanmış) gönderen adreslerini kabul et.
-    if (draft.from && FROM_ADDRESSES.some((a) => a.value === draft.from)) setFrom(draft.from);
+    const sender = findConfiguredMailSender(draft.from);
+    if (sender) setFrom(sender);
   }, []);
 
   // Dosya eklenince otomatik upload başlat; sonucu id bazlı sakla.
@@ -209,8 +207,8 @@ export default function ComposeMailPage() {
                 <Select value={from} onValueChange={setFrom}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {FROM_ADDRESSES.map((a) => (
-                      <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
+                    {DIRECT_MAIL_SENDERS.map((sender) => (
+                      <SelectItem key={sender} value={sender}>{sender}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

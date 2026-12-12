@@ -8,6 +8,7 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { canAccess } from '@/lib/roles';
 import { CMS_NAV } from '@/config/cms-nav';
+import { CmsBrandMark } from '@/components/common/cms-brand-mark';
 import {
   AccordionMenu,
   AccordionMenuGroup,
@@ -183,9 +184,7 @@ export function CmsSidebar({ mobileOpen = false, onClose }) {
       >
         {/* Logo header */}
         <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-            t
-          </span>
+          <CmsBrandMark />
           <span className="text-[15px] font-bold tracking-tight text-foreground">
             Mutiba <span className="text-primary">CMS</span>
           </span>

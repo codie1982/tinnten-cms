@@ -6,6 +6,8 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { getSession, signIn } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { CmsBrandMark } from '@/components/common/cms-brand-mark';
+import { ScreenLoader } from '@/components/common/screen-loader';
 import { setAuthToken } from '@/lib/authToken';
 import {
   clearUserSession,
@@ -246,7 +248,7 @@ export default function SignIn() {
       if (loginData?.mfaRequired === true) {
         if (loginData.phoneEnrollmentRequired || !loginData.challengeId) {
           throw new Error(
-            'CMS girişi için önce Tinten hesabınızda doğrulanmış bir telefon numarası ekleyin.',
+            'CMS girişi için önce Mutiba hesabınıza doğrulanmış bir telefon numarası ekleyin.',
           );
         }
         setMfaEmail(email);
@@ -327,18 +329,17 @@ export default function SignIn() {
 
   // localStorage kontrol edilirken tam ekran yükleme
   if (checking) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40">
-        <Loader2 size={28} className="animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <ScreenLoader />;
   }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-card text-card-foreground shadow-sm">
         <div className="px-8 py-10">
-          <div className="mb-8 text-center">
+          <div className="mb-8 flex flex-col items-center text-center">
+            <div className="mb-3">
+              <CmsBrandMark size={48} />
+            </div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Mutiba CMS
             </h1>

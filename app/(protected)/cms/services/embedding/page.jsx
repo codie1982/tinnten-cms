@@ -41,7 +41,7 @@ function EmbeddingServicePageInner() {
       <PageHeader
         section="Servisler"
         title="Embedding Servisi"
-        description="tinnten-embedding: servis sağlığı, firma indeksleri, dokümanlar ve semantik arama"
+        description="Servis durumu, firma indeksleri, dokümanlar ve semantik arama"
       />
 
       <div className="grid gap-5 lg:grid-cols-[240px_1fr]">

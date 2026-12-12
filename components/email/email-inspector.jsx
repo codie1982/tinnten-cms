@@ -437,7 +437,7 @@ export function EmailInspector({ authorized }) {
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
             <CircleAlert className="size-8 text-muted-foreground" />
-            <p className="font-semibold">Bu adres için Tinten kaydı bulunamadı</p>
+            <p className="font-semibold">Bu adres için Mutiba kaydı bulunamadı</p>
             <p className="max-w-xl text-sm text-muted-foreground">
               Kullanıcı, abone, kara liste ve gönderim geçmişi kaynaklarının hiçbirinde <span className="font-mono">{data.email}</span> yok.
             </p>

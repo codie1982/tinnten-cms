@@ -1,18 +1,16 @@
 'use client';
 
-import { toAbsoluteUrl } from '@/lib/helpers';
+import { CmsBrandMark } from '@/components/common/cms-brand-mark';
 
 export function ScreenLoader() {
   return (
-    <div className="flex flex-col items-center gap-2 justify-center fixed inset-0 z-50 transition-opacity duration-700 ease-in-out">
-      <img
-        className="h-[30px] max-w-none"
-        src={toAbsoluteUrl('/media/app/mini-logo.svg')}
-        alt="logo"
-      />
-
+    <div
+      role="status"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-muted/40"
+    >
+      <CmsBrandMark />
       <div className="text-muted-foreground font-medium text-sm">
-        Loading...
+        Yükleniyor…
       </div>
     </div>
   );

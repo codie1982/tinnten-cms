@@ -118,7 +118,7 @@ function ComposeSms() {
     <form className="space-y-5" onSubmit={submit}>
       {notice && <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}><AlertDescription>{notice.text}</AlertDescription></Alert>}
       <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm">
-        <div className="font-medium">Gönderen: {sender?.senderLabel || 'Tinten'}</div>
+        <div className="font-medium">Gönderen: {senderLoading ? 'Yükleniyor…' : sender?.senderLabel || 'Belirtilmedi'}</div>
         <div className="mt-1 text-muted-foreground">Alıcı telefonunda görünen numara: <span className="font-medium text-foreground">{senderLoading ? 'Yükleniyor…' : sender?.fromNumber || 'Sunucuda ayarlanmadı'}</span></div>
         {senderError && <p className="mt-2 text-destructive">Gönderici bilgisi alınamadı.</p>}
         {!senderLoading && !sender?.ready && <p className="mt-2 text-destructive">SMS göndermek için sunucuda Twilio numarası yapılandırılmalı.</p>}

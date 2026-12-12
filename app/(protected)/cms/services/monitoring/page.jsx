@@ -119,7 +119,7 @@ function OverviewSection({ authorized }) {
     return (
       <Alert variant="destructive">
         <AlertTitle>Prometheus'a ulaşılamadı</AlertTitle>
-        <AlertDescription>{h?.reason || 'Köprü (tinnten-server /monitoring) veya Prometheus (9090) çalışmıyor olabilir.'}</AlertDescription>
+        <AlertDescription>{h?.reason || 'CMS API köprüsü (/monitoring) veya Prometheus (9090) çalışmıyor olabilir.'}</AlertDescription>
       </Alert>
     );
   }

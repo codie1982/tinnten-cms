@@ -267,7 +267,7 @@ function StatusSection({ authorized }) {
     return (
       <Alert variant="destructive">
         <AlertTitle>Fetcher servisine ulaşılamadı</AlertTitle>
-        <AlertDescription>Köprü (tinnten-server /fetcher) veya fetcher servisi (port 5005) çalışmıyor olabilir.</AlertDescription>
+        <AlertDescription>CMS API köprüsü (/fetcher) veya web tarama servisi (port 5005) çalışmıyor olabilir.</AlertDescription>
       </Alert>
     );
   }
@@ -2687,7 +2687,7 @@ function FetcherServicePageInner() {
       <PageHeader
         section="Servisler"
         title="Fetcher Servisi"
-        description="tinnten-fetcher: domain & URL keşfi, scraping kontrolü, node yönetimi ve crawl kayıtları"
+        description="Alan adı ve URL keşfi, veri toplama, düğüm yönetimi ve tarama kayıtları"
       />
 
       <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
