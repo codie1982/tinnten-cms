@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import {
   HEALTH_SEVERITY_META,
   formatHealthCount,
+  healthObservations,
   healthIssueLabel,
   healthLevelMeta,
 } from '@/lib/assistant-health';
@@ -42,7 +43,14 @@ export function AssistantHealthCell({ health }) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
 
-  const meta = healthLevelMeta(health.level);
+  const notes = healthObservations(health);
+  const measured = health.measuredAt ? new Date(health.measuredAt).toLocaleString('tr-TR') : null;
+  if (health.status === 'unmeasured') return <span className="text-sm text-muted-foreground">
+    Ölçülemedi · {[measured, ...notes].filter(Boolean).join(' · ')}
+  </span>;
+  const meta = notes.length ? { variant: 'warning', label: health.blockers?.length
+    ? 'Çalışma engeli' : health.status === 'partial' ? 'Kısmi ölçüm' : 'Kullanılamayan yetenek' }
+    : healthLevelMeta(health.level);
   const issues = health.issues ?? [];
   const critical = health.counts?.critical ?? 0;
 
@@ -50,10 +58,10 @@ export function AssistantHealthCell({ health }) {
     ? issues
         .map((i) => `• ${healthIssueLabel(i.id)} (${HEALTH_SEVERITY_META[i.severity]?.label ?? i.severity})`)
         .join('\n')
-    : 'Denetimde sorun bulunmadı.';
+    : notes.length ? '' : 'Denetimde sorun bulunmadı.';
 
   return (
-    <div className="flex items-center gap-2 whitespace-nowrap" title={tooltip}>
+    <div className="flex items-center gap-2 whitespace-nowrap" title={[measured, tooltip, ...notes].filter(Boolean).join('\n')}>
       <span className={cn('font-mono text-sm font-semibold', SCORE_CLASS[health.level])}>
         {health.score}
       </span>
@@ -78,7 +86,14 @@ export function AssistantHealthPanel({ health }) {
     );
   }
 
-  const meta = healthLevelMeta(health.level);
+  const notes = healthObservations(health);
+  const measured = health.measuredAt ? new Date(health.measuredAt).toLocaleString('tr-TR') : null;
+  if (health.status === 'unmeasured') return <span className="text-sm text-muted-foreground">
+    Ölçülemedi · {[measured, ...notes].filter(Boolean).join(' · ')}
+  </span>;
+  const meta = notes.length ? { variant: 'warning', label: health.blockers?.length
+    ? 'Çalışma engeli' : health.status === 'partial' ? 'Kısmi ölçüm' : 'Kullanılamayan yetenek' }
+    : healthLevelMeta(health.level);
   const issues = health.issues ?? [];
   const facts = health.facts ?? {};
   const catalog = facts.catalogCounts ?? {};
@@ -98,7 +113,9 @@ export function AssistantHealthPanel({ health }) {
         )}
       </div>
 
-      {issues.length === 0 ? (
+      {measured && <p className="text-xs text-muted-foreground">Ölçüm · {measured}</p>}
+      {notes.length > 0 && <ul className="text-sm">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
+      {issues.length === 0 && notes.length === 0 ? (
         <div className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
           <p className="text-sm text-foreground">
@@ -136,6 +153,10 @@ export function AssistantHealthPanel({ health }) {
           Ölçülen değerler
         </p>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+          {'spaceIndexedContentCount' in facts && (
+            <FactItem label="Space aktif metin parçası" value={formatHealthCount(facts.spaceIndexedContentCount)} />
+          )}
+          {facts.spaceMeasuredAt && <FactItem label="Space ölçümü" value={new Date(facts.spaceMeasuredAt).toLocaleString('tr-TR')} />}
           <FactItem label="Firmada indeksli site" value={formatHealthCount(facts.readyWebsiteCount)} />
           <FactItem label="Bağlı kaynak" value={String(health.sourceCount ?? 0)} />
           {/* Firma genelinde indeksli site olması, BU asistanın bağladığı
