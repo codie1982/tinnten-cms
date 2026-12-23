@@ -360,28 +360,15 @@ export default function InboxPage() {
     setActionError('');
     setNotice('');
     try {
-      // Sync endpoint'i tek çağrıda en fazla 500 mail işler. Kalan kayıtları
-      // kullanıcıdan tekrar tekrar butona basmasını istemeden tüket.
-      const batchLimit = 500;
-      let result = await syncInbox(batchLimit).unwrap();
-      let imported = Number(result?.imported) || 0;
-      let pending = Number(result?.pending) || 0;
-
-      while (pending > 0 && imported > 0) {
-        result = await syncInbox(batchLimit).unwrap();
-        const batchImported = Number(result?.imported) || 0;
-        imported += batchImported;
-        pending = Number(result?.pending) || 0;
-
-        // API ilerleme bildirmiyorsa sonsuz döngüye girme; kullanıcıya kalan
-        // sayıyı gösterip bir sonraki denemeye bırak.
-        if (batchImported === 0) break;
-      }
-
+      const data = await syncInbox().unwrap();
       await fetchPage(1);
-      setNotice(`${imported} mail DB'ye aktarıldı.${pending ? ` ${pending} mail sonraki senkronizasyonu bekliyor.` : ''}`);
-    } catch (e) {
-      setActionError(e?.data?.message || e?.normalizedMessage || 'AWS senkronizasyonu tamamlanamadı.');
+      if (!Number.isSafeInteger(data?.imported) || data.errors !== 0) {
+        setActionError('AWS senkronizasyonu tamamlanamadı. Gelen kutusunu kontrol edip tekrar deneyin.');
+        return;
+      }
+      setNotice(data.imported ? data.imported + ' yeni ileti alındı.' : 'AWS kontrol edildi. Yeni ileti yok.');
+    } catch {
+      setActionError('AWS senkronizasyon sonucu alınamadı. DB Yenile ile kayıtları kontrol edin.');
     } finally {
       setActionBusy(false);
     }

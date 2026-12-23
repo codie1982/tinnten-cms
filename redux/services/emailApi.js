@@ -109,14 +109,9 @@ export const emailApi = baseApi.injectEndpoints({
       transformResponse: (res) => res?.data ?? res,
     }),
     syncInbox: build.mutation({
-      query: (limit = 100) => ({
-        url: ENDPOINTS.inbox.cmsSync,
-        method: 'POST',
-        body: { limit },
-      }),
+      query: () => ({ url: ENDPOINTS.inbox.cmsSync, method: 'POST', body: {} }),
       transformResponse: (res) => res?.data ?? res,
     }),
-
     /* ── Twilio SMS ── */
     getSmsMessages: build.query({
       query: (params = {}) => ({ url: ENDPOINTS.sms.cmsList, params }),

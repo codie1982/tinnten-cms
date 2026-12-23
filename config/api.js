@@ -499,7 +499,7 @@ export const ENDPOINTS = {
     cmsList: '/inbox/cms',
     cmsDelete: '/inbox/cms',
     cmsDeleteJob: (id) => `/inbox/cms/delete-jobs/${id}`,
-    cmsSync: '/inbox/cms/sync',
+    cmsSync: '/mail/cms/inbox/cms/sync',
     cmsDetail: '/inbox/cms/detail',
     cmsRead: '/inbox/cms/read',
   },
