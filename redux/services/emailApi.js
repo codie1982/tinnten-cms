@@ -2,33 +2,27 @@
 
 import { baseApi } from './baseApi';
 import { ENDPOINTS } from '@/config/api';
+import { domainResource } from '@/lib/grnt-mail.mjs';
 
-/**
- * Email servisi:
- *  - Şablonlar: dosya bazlı (.flt), çok dilli (email-templates/cms)
- *  - Giden mailler: maillog (maillog/cms)
- *  - Listeler/kampanya/gönderim: mevcut (kısmen mock) uçlar
- */
+// Mail uses Tinnten Server's GRNT-only CMS adapter. SMS keeps its own endpoints.
 export const emailApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    /* Mail listeleri (mevcut) */
-    getEmailLists: build.query({
-      query: () => ENDPOINTS.email.lists,
-      transformResponse: (res) => res?.data ?? res,
-      providesTags: [{ type: 'EmailList', id: 'LIST' }],
+    getMailIntegration: build.query({
+      query: () => ENDPOINTS.email.integration,
+      keepUnusedDataFor: 0,
+      transformResponse: res => res.data,
     }),
-
-    /* Mail gönder (legacy mock uç) */
-    sendEmail: build.mutation({
-      query: (body) => ({ url: ENDPOINTS.email.send, method: 'POST', body }),
-      invalidatesTags: [{ type: 'EmailHistory', id: 'LIST' }],
+    getGrntResource: build.query({
+      query: ({ domain, resource }) => domainResource(domain, resource),
+      transformResponse: res => res.data,
+      keepUnusedDataFor: 0,
     }),
-
-    /* Tek seferlik (ad-hoc) mail gönder — from/to/subject/html/attachments.
-       Dosya ekleri önce /email/attachments/upload'a yüklenir (bkz.
-       lib/mail-attachment-upload.js), dönen { filename, url } burada gönderilir.
-       Not: attachment upload multipart olduğu için baseApi'nin json Content-Type
-       davranışını atlamak adına RTK Query yerine düz fetch helper'ı kullanılır. */
+    updateGrntSettings: build.mutation({
+      query: ({ domain, body }) => ({
+        url: domainResource(domain, 'settings'), method: 'PATCH', body,
+      }),
+    }),
+    // The 202 response identifies a durable job. Mailpit or SES delivery is asynchronous.
     sendDirectMail: build.mutation({
       query: (body) => ({ url: ENDPOINTS.email.sendDirect, method: 'POST', body }),
       transformResponse: (res) => res?.data ?? res,
@@ -54,13 +48,13 @@ export const emailApi = baseApi.injectEndpoints({
       providesTags: (r, e, { name }) => [{ type: 'EmailTemplate', id: name }],
     }),
     saveEmailTemplate: build.mutation({
-      query: ({ name, locale, content }) => ({
+      query: ({ name, locale, content, revision }) => ({
         url: ENDPOINTS.emailTemplates.cmsDetail(name),
         method: 'PUT',
         params: { locale },
-        body: { content },
+        body: { content, revision },
       }),
-      invalidatesTags: (r, e, { name }) => [{ type: 'EmailTemplate', id: name }, { type: 'EmailTemplate', id: 'LIST' }],
+      invalidatesTags: (r, e, { name }) => e ? [] : [{ type: 'EmailTemplate', id: name }, { type: 'EmailTemplate', id: 'LIST' }],
     }),
     createEmailTemplate: build.mutation({
       query: (body) => ({ url: ENDPOINTS.emailTemplates.cmsCreate, method: 'POST', body }), // { name, locale, content }
@@ -80,6 +74,10 @@ export const emailApi = baseApi.injectEndpoints({
     }),
 
     /* ── Gelen mailler (S3 inbox) ── */
+    syncInbox: build.mutation({
+      query: () => ({ url: ENDPOINTS.inbox.cmsSync, method: 'POST', body: {} }),
+      transformResponse: (res) => res?.data ?? res,
+    }),
     getInbox: build.query({
       query: (params = {}) => ({ url: ENDPOINTS.inbox.cmsList, params }), // { limit, token }
       transformResponse: (res) => res?.data ?? res, // { items, nextToken }
@@ -97,19 +95,11 @@ export const emailApi = baseApi.injectEndpoints({
       transformResponse: (res) => res?.data ?? res,
     }),
     deleteInbox: build.mutation({
-      query: ({ keys, deleteFromAws }) => ({
+      query: ({ keys }) => ({
         url: ENDPOINTS.inbox.cmsDelete,
         method: 'DELETE',
-        body: { keys, deleteFromAws },
+        body: { keys },
       }),
-      transformResponse: (res) => res?.data ?? res,
-    }),
-    getInboxDeleteJob: build.query({
-      query: (jobId) => ENDPOINTS.inbox.cmsDeleteJob(jobId),
-      transformResponse: (res) => res?.data ?? res,
-    }),
-    syncInbox: build.mutation({
-      query: () => ({ url: ENDPOINTS.inbox.cmsSync, method: 'POST', body: {} }),
       transformResponse: (res) => res?.data ?? res,
     }),
     /* ── Twilio SMS ── */
@@ -211,8 +201,10 @@ export const emailApi = baseApi.injectEndpoints({
 });
 
 export const {
-  useGetEmailListsQuery,
-  useSendEmailMutation,
+  useGetMailIntegrationQuery,
+  useGetGrntResourceQuery,
+  useLazyGetGrntResourceQuery,
+  useUpdateGrntSettingsMutation,
   useSendDirectMailMutation,
   usePreviewDirectMailMutation,
   useGetEmailTemplatesQuery,
@@ -222,11 +214,10 @@ export const {
   useGetSentMailsQuery,
   useGetSentMailQuery,
   useLazyGetInboxQuery,
+  useSyncInboxMutation,
   useGetInboxMailQuery,
   useSetInboxReadMutation,
   useDeleteInboxMutation,
-  useGetInboxDeleteJobQuery,
-  useSyncInboxMutation,
   useGetSmsMessagesQuery,
   useGetSmsSenderQuery,
   useGetSmsRecipientsQuery,

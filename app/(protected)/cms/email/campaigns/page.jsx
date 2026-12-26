@@ -21,6 +21,7 @@ import { Progress } from '@/components/ui/progress';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import {
   useDeleteMailCampaignMutation,
+  useGetMailIntegrationQuery,
   useGetMailCampaignsQuery,
   useGetMailChannelsQuery,
   useMergeMailCampaignsMutation,
@@ -165,6 +166,8 @@ const getProgress = (campaign) => {
 function CampaignsPageInner() {
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const preparation = integration?.campaignPreparation === true;
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -366,13 +369,13 @@ function CampaignsPageInner() {
       <TableRow key={c._id}>
         <TableCell className="font-medium">
           <div className="flex items-start gap-2">
-          <input
+          {!preparation && <input
             type="checkbox"
             aria-label={`${c.name} kampanyasını seç`}
             checked={selectedIds.includes(c._id)}
             onChange={() => toggleSelected(c._id)}
             className="mt-1 size-4 accent-primary"
-          />
+          />}
           <div>
           <Link
             // scheduled da edit sayfasına: dashboard'da iptal kontrolü yok.
@@ -425,7 +428,7 @@ function CampaignsPageInner() {
           )}
         </TableCell>
         <TableCell className="text-right">
-          {c.status === 'draft' ? (
+          {preparation ? <span className="text-xs text-muted-foreground">{c.migrationLocked ? 'Geçmiş kayıt' : 'Taslak'}</span> : c.status === 'draft' ? (
             confirmId === c._id ? (
               <Button size="sm" variant="destructive" onClick={() => handleDelete(c)} disabled={deleting}>
                 {deleting ? <Loader2 className="size-3.5 animate-spin" /> : 'Emin?'}
@@ -448,7 +451,7 @@ function CampaignsPageInner() {
       <PageHeader
         section="Email"
         title="Kampanyalar"
-        description="Kanal + şablon seçip onaylı kullanıcılara toplu mail gönderin"
+        description={preparation ? 'Taslak oluşturabilir ve düzenleyebilirsiniz. Zamanlama ve toplu gönderim kapalı.' : 'Kanal ve şablon seçerek kampanya oluşturun'}
         actions={
           <Link href="/cms/email/campaigns/new">
             <Button><Plus className="size-4" /> Yeni Kampanya</Button>

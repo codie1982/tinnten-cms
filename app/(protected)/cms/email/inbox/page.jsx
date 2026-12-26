@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
-  Inbox, RefreshCw, Loader2, X, Mail, Reply, Forward, Search,
+  CloudDownload, Inbox, RefreshCw, X, Mail, Reply, Forward, Search,
   ArrowUpDown, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, CheckCheck, MailOpen,
-  Archive, CloudDownload, CloudOff,
+  Archive,
 } from 'lucide-react';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { PageHeader } from '@/components/layout/page-header';
@@ -22,15 +22,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { canWriteMail, flowDomain } from '@/lib/grnt-mail.mjs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
+import { MailAttachmentDownload } from '@/components/email/mail-attachment-download';
 import { COMPOSE_PREFILL_KEY } from '@/lib/mail-compose-handoff';
 import {
+  useGetMailIntegrationQuery,
   useDeleteInboxMutation,
-  useGetInboxDeleteJobQuery,
   useGetInboxMailQuery,
   useLazyGetInboxQuery,
-  useSetInboxReadMutation,
   useSyncInboxMutation,
+  useSetInboxReadMutation,
 } from '@/redux/services';
 
 function formatTrDateTime(input) {
@@ -68,8 +70,7 @@ const chunksOf = (items, size = 100) => {
   return chunks;
 };
 
-const ACTIVE_DELETE_JOB_KEY = 'tinnten.cms.inbox.activeDeleteJob';
-const PAGE_SIZE_OPTIONS = [25, 50, 100, 200, 500, 1000];
+const PAGE_SIZE_OPTIONS = [25, 50, 100];
 
 // Cevapla/İlet için orijinal maili alıntılayan editör içeriği (HTML).
 const buildQuotedBody = (mail) => {
@@ -89,7 +90,12 @@ export default function InboxPage() {
   const router = useRouter();
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const domain = flowDomain(integration, 'inbox');
+  const writable = canWriteMail(integration, 'inbox');
+  const canReply = canWriteMail(integration, 'direct') && integration.inbox;
 
+  const [syncInbox, { isLoading: syncing }] = useSyncInboxMutation();
   const [loadInbox, { isFetching }] = useLazyGetInboxQuery();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -108,20 +114,6 @@ export default function InboxPage() {
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
-  const [deleteJobId, setDeleteJobId] = useState(null);
-  const finalizingDeleteJobRef = useRef(null);
-  const {
-    // `data` arg değiştiğinde önceki işin sonucunu geçici olarak korur. Yeni bir
-    // iş başlatıldığında eski "completed" sonucunun yeni iş sanılmaması için
-    // yalnız aktif arg'a ait `currentData` kullanılmalı.
-    currentData: deleteJob,
-    error: deleteJobStatusError,
-  } = useGetInboxDeleteJobQuery(deleteJobId, {
-    skip: !deleteJobId || !authorized,
-    pollingInterval: deleteJobId ? 1500 : 0,
-    refetchOnMountOrArgChange: true,
-  });
-
   const fetchPage = async (requestedPage = 1) => {
     setError('');
     const page = Math.max(Number(requestedPage) || 1, 1);
@@ -178,78 +170,26 @@ export default function InboxPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authorized, recipient, readFilter, query, sortKey, sortDir, pageSize]);
 
-  // Sekme yenilense de kuyruktaki silme işinin durumunu izlemeye devam et.
-  useEffect(() => {
-    if (!authorized) return;
+  const syncFromAws = async () => {
+    if (!writable || syncing || actionBusy) return;
+    setActionBusy(true);
+    setActionError('');
+    setNotice('');
     try {
-      const activeJobId = localStorage.getItem(ACTIVE_DELETE_JOB_KEY);
-      if (activeJobId) {
-        setDeleteJobId(activeJobId);
-        setActionBusy(true);
-      }
-    } catch { /* localStorage kullanılamıyorsa yalnız bu oturumda izle */ }
-  }, [authorized]);
-
-  useEffect(() => {
-    if (!deleteJobId || !deleteJob) return;
-    if (String(deleteJob.jobId || '') !== String(deleteJobId)) return;
-    const requested = Number(deleteJob.requested) || 0;
-    const processed = Number(deleteJob.processed) || 0;
-    const deleted = Number(deleteJob.deleted) || 0;
-    const failedCount = Number(deleteJob.failedCount) || 0;
-    const terminal = ['completed', 'partial', 'failed'].includes(deleteJob.status);
-
-    if (!terminal) {
-      setActionBusy(true);
-      setNotice(`Silme kuyruğu işleniyor: ${processed} / ${requested} mail tamamlandı.`);
-      return;
-    }
-
-    // Kuyruk tamamlandıktan sonra seçimleri temizle ve DB listesini gerçekten
-    // yeniden yükle. Yenileme bitene kadar işi kapatmayarak kullanıcının eski
-    // liste üzerinde ikinci bir işlem başlatmasını engelle.
-    if (finalizingDeleteJobRef.current === deleteJobId) return;
-    finalizingDeleteJobRef.current = deleteJobId;
-    const finalizeDeleteJob = async () => {
-      try { localStorage.removeItem(ACTIVE_DELETE_JOB_KEY); } catch { /* yoksay */ }
-      setSelectedKeys([]);
-      setDetailKey(null);
+      const data = await syncInbox().unwrap();
       await fetchPage(1);
-
-      setDeleteJobId(null);
-      setActionBusy(false);
-
-      if (deleteJob.status === 'failed') {
-        setNotice('');
-        setActionError(deleteJob.error || `Silme işi ${processed} / ${requested} mailden sonra durdu.`);
-      } else if (failedCount > 0) {
-        setNotice('');
-        setActionError(`${deleted} mail silindi, ${failedCount} mail silinemedi.`);
-      } else {
-        setActionError('');
-        setNotice(deleteJob.deleteFromAws
-          ? `${deleted} mail sistemden ve AWS S3'ten kalıcı olarak silindi.`
-          : `${deleted} mail sistemden kaldırıldı; AWS kopyası korundu.`);
+      if (!Number.isSafeInteger(data?.imported) || data.errors !== 0) {
+        setActionError('AWS senkronizasyonu tamamlanamadı. Gelen kutusunu kontrol edip tekrar deneyin.');
+        return;
       }
-    };
-    finalizeDeleteJob();
-    // fetchPage her render'da yeniden oluştuğu için yalnız iş durumu değişimlerini izle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deleteJobId, deleteJob]);
-
-  useEffect(() => {
-    if (!deleteJobId || !deleteJobStatusError) return;
-    if (deleteJobStatusError.status === 404) {
-      try { localStorage.removeItem(ACTIVE_DELETE_JOB_KEY); } catch { /* yoksay */ }
-      setDeleteJobId(null);
+      setNotice(data.imported ? data.imported + ' yeni ileti alındı.' : 'AWS kontrol edildi. Yeni ileti yok.');
+    } catch {
+      setActionError('AWS senkronizasyon sonucu alınamadı. DB Yenile ile kayıtları kontrol edin.');
+    } finally {
       setActionBusy(false);
-      setActionError('Silme işi kaydı bulunamadı. Listeyi yenileyip tekrar deneyin.');
-      return;
     }
-    setActionError('Silme kuyruğu durumu geçici olarak alınamadı; işlem sunucuda devam ediyor.');
-  }, [deleteJobId, deleteJobStatusError]);
+  };
 
-  // Yenile: baştan (page 1) taze çek + sayfalamayı sıfırla.
   const refresh = () => {
     setActionError('');
     setNotice('');
@@ -275,20 +215,27 @@ export default function InboxPage() {
     else { setSortKey(key); setSortDir(key === 'date' ? 'desc' : 'asc'); }
   };
 
-  const { data: detail, isFetching: detailLoading } = useGetInboxMailQuery(detailKey, { skip: !detailKey });
+  const { currentData: detail, isFetching: detailLoading } = useGetInboxMailQuery(detailKey, {
+    skip: !detailKey, refetchOnMountOrArgChange: true,
+  });
   const [setInboxRead] = useSetInboxReadMutation();
   const [deleteInbox] = useDeleteInboxMutation();
-  const [syncInbox] = useSyncInboxMutation();
+  // Reflect read state only after the GRNT API confirms it.
+  useEffect(() => {
+    if (!detail || detail.key !== detailKey || typeof detail.read !== 'boolean') return;
+    setItems(prev => prev.map(item => item.key === detailKey ? { ...item, read: detail.read } : item));
+  }, [detail, detailKey]);
 
-  const openDetail = (key) => {
-    setDetailKey(key);
-    // Açılışta backend okundu işaretliyor → listede de optimistik güncelle
-    setItems((prev) => prev.map((m) => (m.key === key ? { ...m, read: true } : m)));
-  };
-  const markUnread = async (key) => {
-    await setInboxRead({ key, read: false }).unwrap().catch(() => {});
-    setItems((prev) => prev.map((m) => (m.key === key ? { ...m, read: false } : m)));
-    setDetailKey(null);
+  const openDetail = key => setDetailKey(key);
+  const markUnread = async key => {
+    if (!writable) return;
+    try {
+      await setInboxRead({ key, read: false }).unwrap();
+      setItems(prev => prev.map(item => item.key === key ? { ...item, read: false } : item));
+      setDetailKey(null);
+    } catch (error) {
+      setActionError(error.normalizedMessage || 'Okundu durumu güncellenemedi.');
+    }
   };
 
   const toggleSelected = (key) => {
@@ -308,7 +255,7 @@ export default function InboxPage() {
   };
 
   const setReadForKeys = async (keys, read) => {
-    if (!keys.length) return;
+    if (!writable || !keys.length) return;
     setActionBusy(true);
     setActionError('');
     setNotice('');
@@ -331,44 +278,21 @@ export default function InboxPage() {
     }
   };
 
-  const deleteMails = async (keys, deleteFromAws) => {
-    if (!keys.length) return;
-    const label = keys.length === 1 ? 'Bu mail' : `${keys.length} mail`;
-    const confirmation = deleteFromAws
-      ? `${label} hem sistemden hem AWS S3'ten kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`
-      : `${label} sistemden kaldırılsın mı? AWS kopyası korunacak.`;
-    if (!window.confirm(confirmation)) return;
-
+  const deleteMails = async keys => {
+    if (!writable || !keys.length) return;
+    if (!window.confirm(keys.length + ' ileti yalnızca bu gelen kutusundan kaldırılsın mı?')) return;
     setActionBusy(true);
     setActionError('');
     setNotice('');
     try {
-      const result = await deleteInbox({ keys, deleteFromAws }).unwrap();
-      if (!result?.jobId) throw new Error('Silme işi kimliği alınamadı.');
-      finalizingDeleteJobRef.current = null;
-      setDeleteJobId(result.jobId);
-      try { localStorage.setItem(ACTIVE_DELETE_JOB_KEY, result.jobId); } catch { /* yoksay */ }
-      setNotice(`${Number(result.requested) || keys.length} mail silme kuyruğuna alındı: 0 / ${Number(result.requested) || keys.length} tamamlandı.`);
-    } catch (e) {
-      setActionBusy(false);
-      setActionError(e?.data?.message || e?.normalizedMessage || e?.message || 'Silme işi kuyruğa alınamadı.');
-    }
-  };
-
-  const syncFromAws = async () => {
-    setActionBusy(true);
-    setActionError('');
-    setNotice('');
-    try {
-      const data = await syncInbox().unwrap();
+      const result = await deleteInbox({ keys }).unwrap();
+      if (!result?.completed) throw new Error('İşlem doğrulanamadı.');
+      setDetailKey(null);
+      setSelectedKeys([]);
+      setNotice(result.count + ' ileti gelen kutusundan kaldırıldı.');
       await fetchPage(1);
-      if (!Number.isSafeInteger(data?.imported) || data.errors !== 0) {
-        setActionError('AWS senkronizasyonu tamamlanamadı. Gelen kutusunu kontrol edip tekrar deneyin.');
-        return;
-      }
-      setNotice(data.imported ? data.imported + ' yeni ileti alındı.' : 'AWS kontrol edildi. Yeni ileti yok.');
-    } catch {
-      setActionError('AWS senkronizasyon sonucu alınamadı. DB Yenile ile kayıtları kontrol edin.');
+    } catch (error) {
+      setActionError(error.normalizedMessage || error.message || 'İletiler kaldırılamadı.');
     } finally {
       setActionBusy(false);
     }
@@ -381,7 +305,8 @@ export default function InboxPage() {
   };
   const replyTo = () => detail && goCompose({
     from: firstEmailOf(detail.to),        // maili alan adresten yanıtla (compose izinliyse seçer)
-    to: firstEmailOf(detail.from),        // gönderen → alıcı
+    to: firstEmailOf(detail.replyTo?.length ? detail.replyTo : detail.from),
+    replyToId: detail.id,
     subject: `Re: ${stripSubjectPrefix(detail.subject)}`,
     html: buildQuotedBody(detail),
   });
@@ -394,6 +319,7 @@ export default function InboxPage() {
   const replyRow = (m) => goCompose({
     from: firstEmailOf(m.to),
     to: firstEmailOf(m.from),
+    replyToId: m.id,
     subject: `Re: ${stripSubjectPrefix(m.subject)}`,
     html: '<p></p>',
   });
@@ -418,12 +344,15 @@ export default function InboxPage() {
       <PageHeader
         section="Email"
         title="Gelen Mailler"
-        description="Mailler MongoDB'den listelenir; AWS yalnız kaynak arşividir"
+        description={domain === 'mutiba.com' ? 'tinten.ai ve tinnten.com adreslerine gelen iletiler' : domain + ' alan adına gelen iletiler'}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={syncFromAws} disabled={actionBusy || isFetching}>
-              {actionBusy ? <Loader2 className="size-4 animate-spin" /> : <CloudDownload className="size-4" />} AWS Senkronize
-            </Button>
+            {writable && (
+              <Button onClick={syncFromAws} disabled={syncing || isFetching || actionBusy}
+                title="AWS'deki yeni iletileri gelen kutusuna aktar">
+                <CloudDownload className="size-4" /> {syncing ? 'İletiler alınıyor…' : 'AWS Senk'}
+              </Button>
+            )}
             <Button variant="outline" onClick={refresh} disabled={isFetching || actionBusy}>
               <RefreshCw className={isFetching ? 'size-4 animate-spin' : 'size-4'} /> DB Yenile
             </Button>
@@ -469,17 +398,14 @@ export default function InboxPage() {
           {selectedKeys.length > 0 && (
             <div className="flex basis-full flex-wrap items-center gap-2 border-t border-border pt-3">
               <span className="me-auto text-sm font-medium">{selectedKeys.length} mail seçili</span>
-              <Button variant="outline" size="sm" disabled={actionBusy} onClick={() => setReadForKeys(selectedKeys, true)}>
+              <Button variant="outline" size="sm" disabled={!writable || actionBusy} onClick={() => setReadForKeys(selectedKeys, true)}>
                 <CheckCheck className="size-4" /> Okundu
               </Button>
-              <Button variant="outline" size="sm" disabled={actionBusy} onClick={() => setReadForKeys(selectedKeys, false)}>
+              <Button variant="outline" size="sm" disabled={!writable || actionBusy} onClick={() => setReadForKeys(selectedKeys, false)}>
                 <MailOpen className="size-4" /> Okunmadı
               </Button>
-              <Button variant="outline" size="sm" disabled={actionBusy} onClick={() => deleteMails(selectedKeys, false)}>
-                <Archive className="size-4" /> Sistemden Kaldır
-              </Button>
-              <Button variant="destructive" size="sm" disabled={actionBusy} onClick={() => deleteMails(selectedKeys, true)}>
-                {actionBusy ? <Loader2 className="size-4 animate-spin" /> : <CloudOff className="size-4" />} AWS Dahil Sil
+              <Button variant="outline" size="sm" disabled={!writable || actionBusy} onClick={() => deleteMails(selectedKeys)}>
+                <Archive className="size-4" /> Kutudan Kaldır
               </Button>
             </div>
           )}
@@ -488,7 +414,7 @@ export default function InboxPage() {
 
       {notice && (
         <Alert className="mb-5">
-          <AlertTitle>{deleteJobId ? 'İşlem kuyruğa alındı' : 'İşlem tamamlandı'}</AlertTitle>
+          <AlertTitle>İşlem tamamlandı</AlertTitle>
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
       )}
@@ -525,7 +451,7 @@ export default function InboxPage() {
                     <TableRow>
                       <TableHead className="w-12 text-center">
                         <input
-                          type="checkbox"
+                          type="checkbox" disabled={!writable}
                           aria-label="Görünen maillerin tümünü seç"
                           checked={allVisibleSelected}
                           onChange={toggleAllVisible}
@@ -544,7 +470,7 @@ export default function InboxPage() {
                       <TableRow key={m.key} className={`cursor-pointer ${selectedKeys.includes(m.key) ? 'bg-primary/[0.07]' : (!m.read ? 'bg-primary/[0.03]' : '')}`} onClick={() => openDetail(m.key)}>
                         <TableCell className="w-12 text-center" onClick={(e) => e.stopPropagation()}>
                           <input
-                            type="checkbox"
+                            type="checkbox" disabled={!writable}
                             aria-label={`${m.subject || 'Mail'} seç`}
                             checked={selectedKeys.includes(m.key)}
                             onChange={() => toggleSelected(m.key)}
@@ -565,6 +491,7 @@ export default function InboxPage() {
                             variant="ghost"
                             size="icon"
                             title="Cevapla"
+                            disabled={!canReply}
                             onClick={() => replyRow(m)}
                           >
                             <Reply className="size-4" />
@@ -572,21 +499,11 @@ export default function InboxPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Sistemden kaldır, AWS'de sakla"
-                            disabled={actionBusy}
-                            onClick={() => deleteMails([m.key], false)}
+                            title="Gelen kutusundan kaldır"
+                            disabled={!writable || actionBusy}
+                            onClick={() => deleteMails([m.key])}
                           >
                             <Archive className="size-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Sistemden ve AWS S3'ten kalıcı sil"
-                            disabled={actionBusy}
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => deleteMails([m.key], true)}
-                          >
-                            <CloudOff className="size-4" />
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -665,17 +582,14 @@ export default function InboxPage() {
             <CardHeader>
               <CardTitle className="truncate">{detail?.subject || 'Mail'}</CardTitle>
               <CardToolbar>
-                <Button variant="outline" size="sm" onClick={replyTo} disabled={!detail}>
+                <Button variant="outline" size="sm" onClick={replyTo} disabled={!canReply || !detail}>
                   <Reply className="size-4" /> Cevapla
                 </Button>
-                <Button variant="outline" size="sm" onClick={forward} disabled={!detail}>
+                <Button variant="outline" size="sm" onClick={forward} disabled={!canReply || !detail}>
                   <Forward className="size-4" /> İlet
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => deleteMails([detailKey], false)} disabled={!detail || actionBusy}>
-                  <Archive className="size-4" /> Sistemden Kaldır
-                </Button>
-                <Button variant="destructive" size="sm" onClick={() => deleteMails([detailKey], true)} disabled={!detail || actionBusy}>
-                  {actionBusy ? <Loader2 className="size-4 animate-spin" /> : <CloudOff className="size-4" />} AWS Dahil Sil
+                <Button variant="outline" size="sm" onClick={() => deleteMails([detailKey])} disabled={!detail || !writable || actionBusy}>
+                  <Archive className="size-4" /> Kutudan Kaldır
                 </Button>
                 <Button variant="ghost" size="icon" onClick={() => setDetailKey(null)}><X className="size-4" /></Button>
               </CardToolbar>
@@ -693,7 +607,10 @@ export default function InboxPage() {
                   </div>
                   {detail.attachments?.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      {detail.attachments.map((a, i) => (
+                      {detail.attachments.map((a, i) => domain && a.id != null ? (
+                        <MailAttachmentDownload key={a.id} domain={domain} resource="inbox"
+                          messageId={detail.id} attachment={a} />
+                      ) : (
                         <Badge key={i} variant="muted"><Mail className="me-1 size-3" />{a.filename || a.contentType}</Badge>
                       ))}
                     </div>
@@ -719,7 +636,7 @@ export default function InboxPage() {
                         <span>Henüz okuyan kaydı yok.</span>
                       )}
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => markUnread(detailKey)}>
+                    <Button variant="outline" size="sm" disabled={!writable} onClick={() => markUnread(detailKey)}>
                       Okunmadı Yap
                     </Button>
                   </div>

@@ -12,14 +12,18 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
+import { canWriteMail } from '@/lib/grnt-mail.mjs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import { CONTENT_LOCALES } from '@/config/api';
 import {
   useGetEmailTemplatesQuery,
+  useGetMailIntegrationQuery,
   useGetEmailTemplateQuery,
   useSaveEmailTemplateMutation,
   useCreateEmailTemplateMutation,
 } from '@/redux/services';
+
+const mailLocales = [...CONTENT_LOCALES, { code: 'nl', name: 'Felemenkçe' }];
 
 const slugify = (s) => (s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
 
@@ -27,6 +31,8 @@ export default function EmailTemplatesPage() {
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
 
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const writable = canWriteMail(integration, 'flt');
   const { data, isLoading, error } = useGetEmailTemplatesQuery(undefined, { skip: !authorized });
   const templates = data?.items ?? [];
 
@@ -37,7 +43,7 @@ export default function EmailTemplatesPage() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
 
-  const { data: tpl, isFetching } = useGetEmailTemplateQuery(
+  const { currentData: tpl, isFetching, isError: failed } = useGetEmailTemplateQuery(
     { name: selected, locale: activeLocale },
     { skip: !selected || !authorized },
   );
@@ -45,20 +51,22 @@ export default function EmailTemplatesPage() {
   const [createTemplate, { isLoading: createBusy }] = useCreateEmailTemplateMutation();
 
   useEffect(() => {
-    if (tpl) setContent(tpl.content || '');
+    setContent(tpl?.content || '');
   }, [tpl]);
 
   const openTemplate = (name) => { setSelected(name); setActiveLocale('tr'); setNotice(''); };
 
   const handleSave = async () => {
-    if (!selected) return;
-    const r = await saveTemplate({ name: selected, locale: activeLocale, content }).unwrap().catch(() => null);
-    setNotice(r !== null ? 'Şablon kaydedildi.' : '');
+    if (!selected || !writable || isFetching || failed || !Number.isInteger(tpl?.revision)) return;
+    const result = await saveTemplate({ name: selected, locale: activeLocale, content, revision: tpl.revision });
+    if (result.error?.status === 409) {
+      setNotice('Şablon değişti. İçeriğinizi kopyalayıp güncel sürümü açın.');
+    } else setNotice(result.error ? 'Şablon kaydedilemedi.' : 'Şablon kaydedildi.');
   };
 
   const handleCreate = async () => {
     const name = slugify(newName);
-    if (!name) return;
+    if (!name || !writable) return;
     const r = await createTemplate({ name, locale: 'tr', content: '' }).unwrap().catch(() => null);
     if (r !== null) { setCreating(false); setNewName(''); openTemplate(name); }
   };
@@ -70,7 +78,7 @@ export default function EmailTemplatesPage() {
         title="Şablonlar"
         description="Dosya bazlı e-posta şablonları (.flt) — çok dilli düzenleme"
         actions={
-          <Button onClick={() => setCreating((v) => !v)}>
+          <Button disabled={!writable} onClick={() => setCreating((v) => !v)}>
             <Plus className="size-4" /> Yeni Şablon
           </Button>
         }
@@ -84,7 +92,7 @@ export default function EmailTemplatesPage() {
               <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="welcome_email" className="font-mono text-sm" />
               {newName && <p className="mt-1 text-[11px] text-muted-foreground">Dosya: <span className="font-mono">{slugify(newName)}.flt</span></p>}
             </div>
-            <Button onClick={handleCreate} disabled={createBusy || !slugify(newName)}>
+            <Button onClick={handleCreate} disabled={!writable || createBusy || !slugify(newName)}>
               {createBusy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Oluştur
             </Button>
             <Button variant="outline" onClick={() => setCreating(false)}>İptal</Button>
@@ -139,7 +147,7 @@ export default function EmailTemplatesPage() {
                 {notice && <Alert variant="info"><AlertDescription>{notice}</AlertDescription></Alert>}
 
                 <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1.5">
-                  {CONTENT_LOCALES.map((l) => {
+                  {mailLocales.map((l) => {
                     const exists = templates.find((t) => t.name === selected)?.locales?.find((x) => x.code === l.code)?.exists;
                     const active = activeLocale === l.code;
                     return (
@@ -158,7 +166,7 @@ export default function EmailTemplatesPage() {
                   })}
                 </div>
 
-                {!tpl?.exists && tpl?.fallback && (
+                {writable && !tpl?.exists && tpl?.fallback && (
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                     <span>Bu dilde içerik yok. Türkçe içerikten başlayabilirsiniz.</span>
                     <Button size="sm" variant="outline" onClick={() => setContent(tpl.fallback)}>
@@ -167,7 +175,9 @@ export default function EmailTemplatesPage() {
                   </div>
                 )}
 
+                {failed && <p className="text-sm text-destructive" role="alert">Şablon içeriği alınamadı.</p>}
                 <textarea
+                  readOnly={!writable || isFetching || failed}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   rows={20}
@@ -179,7 +189,7 @@ export default function EmailTemplatesPage() {
                   Placeholder örnekleri: <code>{'{{username}}'}</code>, <code>{'{{verification_code}}'}</code> — gönderimde değerlerle değiştirilir. _header/_footer otomatik eklenir.
                 </p>
 
-                <Button onClick={handleSave} disabled={saving}>
+                <Button onClick={handleSave} disabled={!writable || saving || isFetching || failed || !Number.isInteger(tpl?.revision)}>
                   {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                   Kaydet ({activeLocale.toUpperCase()})
                 </Button>

@@ -29,7 +29,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * CMS CSS'i maile, mail CSS'i sayfaya SIZMAZ. Şablon sayfasındaki eski
  * `dangerouslySetInnerHTML`'li gömülü kart tam da bu yüzden yanıltıcıydı.
  */
-export function MailPreviewPanel({ campaignId, templateId, open, onClose, initialAs }) {
+export function MailPreviewPanel({ campaignId, templateId, open, onClose, initialAs, preparation = false }) {
   const [previewCampaign, { isLoading: campaignLoading }] = usePreviewMailCampaignMutation();
   const [previewTemplate, { isLoading: templateLoading }] = usePreviewMailTemplateMutation();
   const [data, setData] = useState(null);
@@ -59,7 +59,7 @@ export function MailPreviewPanel({ campaignId, templateId, open, onClose, initia
     if (open && targetId) {
       setData(null);
       setError('');
-      setAs(initialAs || '');
+      setAs(preparation ? '' : initialAs || '');
       setSavedRecipients(getDemoRecipients());
       load(initialAs || null);
     }
@@ -84,7 +84,7 @@ export function MailPreviewPanel({ campaignId, templateId, open, onClose, initia
         <CardHeader>
           <CardTitle>
             <Eye className="mr-1 inline size-4" />
-            {isTemplate ? 'Önizleme · şablon' : 'Önizleme · gönderilecek mail'}
+            {isTemplate ? 'Önizleme · şablon' : preparation ? 'Kampanya önizlemesi' : 'Önizleme · gönderilecek mail'}
           </CardTitle>
           <CardToolbar className="gap-2">
             <div className="flex rounded-md border border-border p-0.5">
@@ -112,7 +112,7 @@ export function MailPreviewPanel({ campaignId, templateId, open, onClose, initia
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           {/* Alıcı gözüyle önizleme — yalnız kampanyada; şablon ucu kişi çözmez. */}
-          {!isTemplate && (
+          {!isTemplate && !preparation && (
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-[240px] flex-1">
                 <label className="mb-1 block text-xs text-muted-foreground">

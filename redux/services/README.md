@@ -57,7 +57,18 @@ await createNews({ title, categoryId, contentType }).unwrap();
 | `newsCategoryApi` | `useGetCategoryTreeQuery`, `useGetCategoryQuery`, `useGetCategoryChildrenQuery`, `useCreateCategoryMutation`, `useUpdateCategoryMutation`, `useDeleteCategoryMutation` |
 | `companiesApi` | `useGetCompaniesQuery`, `useGetCompanyQuery`, `useUpdateCompanyMutation`, `useApproveCompanyMutation`, `useRejectCompanyMutation` |
 | `usersApi` | `useGetUsersQuery`, `useGetUserQuery`, `useUpdateUserMutation`, `useGetUserSessionsQuery` |
-| `emailApi` | `useGetEmailCampaignsQuery`, `useGetEmailListsQuery`, `useCreateEmailListMutation`, `useGetEmailTemplatesQuery`, `useUpdateEmailTemplateMutation`, `useGetEmailHistoryQuery`, `useSendEmailMutation` |
+| `emailApi` | `useGetMailIntegrationQuery`, `useGetGrntResourceQuery`, `useGetEmailTemplatesQuery`, `useGetCmsSubscribersQuery`, `useGetCmsSuppressionsQuery`, `useSendDirectMailMutation`, `useGetInboxMailQuery`, `useGetSentMailsQuery` |
+| `mailCampaignApi` | `useGetMailCampaignsQuery`, `useGetMailChannelsQuery`, `useGetMailTemplatesQuery` |
+| `cronListApi` | `useGetCronListsQuery`, `useGetCronListSchemaQuery` |
+
+### Mutiba e-posta bağlantısı
+
+CMS oturumu Tinnten Server üzerinden doğrulanır. Tüm yönetim ekranları önce `GET /api/v10/mail/cms/email/grnt-status` isteğiyle projenin etkin alan adlarını ve işlem izinlerini alır. Sunucuda `grnt-cms` veya `grnt` profili ve ilgili alan adına atanmış anahtar gerekir. Tarayıcıya servis anahtarı eklenmez. Durum alınamazsa e-posta ekranı bağlantı hatasını gösterir.
+
+- Zengin CMS ekranları `/api/v10/mail/cms/` altında korunmuş yanıt biçimlerini kullanır. `/api/v10/mail/domains/{domain}/` üzerinden raporlar, ayarlar, iş durumu ve ileti ekleri alınır. SMS bağımsızdır.
+- `readOnly` veya ilgili işlemin `writable` izninin kapalı olması yazmayı durdurur. Eski e-posta yollarına otomatik dönüş yapılmaz.
+- Tekil gönderim için içerik değişmedikçe aynı işlem anahtarı saklanır. HTTP 202 sonrasında tarayıcı yalnızca kabul edilen alan adı ve iş kimliğiyle sonucu sorgular. Sonucu belirsiz bir iş otomatik tekrar gönderilmez.
+- `npm run test:mail` yönlendirme ve izin kontrollerini ağ erişimi kullanmadan çalıştırır. İzole arayüz için `npm run dev:test` kullanılır.
 
 ## Yeni servis ekleme
 

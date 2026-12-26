@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import {
+  useGetMailIntegrationQuery,
   useGetMailTemplatesQuery,
   useCreateMailTemplateMutation,
   useUpdateMailTemplateMutation,
@@ -32,6 +33,8 @@ const DEFAULT_TAB = 'active';
 function CampaignTemplatesPageInner() {
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const preparation = integration?.campaignPreparation === true;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -203,7 +206,7 @@ function CampaignTemplatesPageInner() {
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         {busyId === t._id && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-                        {t.status === 'archived' ? (
+                        {t.migrationLocked ? <span className="text-xs text-muted-foreground">Geçmiş şablon</span> : t.status === 'archived' ? (
                           <Button size="sm" variant="outline" disabled={busyId === t._id} onClick={() => setStatus(t, 'draft')}>
                             <ArchiveRestore className="size-4" /> Geri al
                           </Button>
@@ -212,7 +215,7 @@ function CampaignTemplatesPageInner() {
                             <Archive className="size-4" /> Arşivle
                           </Button>
                         )}
-                        {t.status !== 'active' && (
+                        {!preparation && t.status !== 'active' && (
                           <Button size="sm" variant="destructive" disabled={busyId === t._id} onClick={() => remove(t)}>
                             <Trash2 className="size-4" /> Sil
                           </Button>

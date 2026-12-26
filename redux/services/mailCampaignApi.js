@@ -127,6 +127,7 @@ export const mailCampaignApi = baseApi.injectEndpoints({
       providesTags: (r, e, id) => [{ type: 'MailTemplate', id }],
     }),
     createMailTemplate: build.mutation({
+      transformResponse: (res) => res?.data ?? res,
       query: (body) => ({
         url: ENDPOINTS.email.templates,
         method: 'POST',
@@ -205,6 +206,7 @@ export const mailCampaignApi = baseApi.injectEndpoints({
       providesTags: (r, e, id) => [{ type: 'EmailCampaign', id }],
     }),
     createMailCampaign: build.mutation({
+      transformResponse: (res) => res?.data ?? res,
       query: (body) => ({
         url: ENDPOINTS.email.campaigns,
         method: 'POST',
@@ -265,10 +267,10 @@ export const mailCampaignApi = baseApi.injectEndpoints({
     // Zamanlanmış yayın: draft → scheduled (startAt geldiğinde cron başlatır,
     // durationMinutes verilirse kitle o süreye eşit yayılır).
     scheduleMailCampaign: build.mutation({
-      query: ({ id, startAt, durationMinutes }) => ({
+      query: ({ id, startAt, durationMinutes, confirmed }) => ({
         url: ENDPOINTS.email.campaignSchedule(id),
         method: 'POST',
-        body: { startAt, durationMinutes },
+        body: { startAt, durationMinutes, ...(confirmed && { confirmed }) },
       }),
       transformResponse: (res) => res?.data ?? res,
       // stats de invalidate edilir: getById 300 sn Redis cache'inden zamanlama

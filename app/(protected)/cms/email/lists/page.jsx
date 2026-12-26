@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { canWriteMail } from '@/lib/grnt-mail.mjs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { reasonMeta } from '@/lib/unsubscribeReasons';
@@ -34,6 +35,7 @@ import {
   useUpdateMailChannelMutation,
   useDeleteMailChannelMutation,
   useGetCmsSuppressionsQuery,
+  useGetMailIntegrationQuery,
   useGetCmsSuppressionStatsQuery,
   useAddCmsSuppressionMutation,
   useReleaseCmsSuppressionMutation,
@@ -970,6 +972,8 @@ const formatDateTime = (value) => value
 
 /* ── Global Kara Liste ── */
 function BlacklistSection({ authorized }) {
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const writable = canWriteMail(integration, 'blacklist');
   const [skip, setSkip] = useState(0);
   const [q, setQ] = useState('');
   const [active, setActive] = useState('true');
@@ -986,7 +990,7 @@ function BlacklistSection({ authorized }) {
 
   const add = async () => {
     const target = email.trim().toLowerCase();
-    if (!target) return;
+    if (!target || !writable) return;
     const result = await addSuppression({ email: target, reason: 'manual' })
       .unwrap().catch((e) => ({ __err: e?.data?.message || 'Adres eklenemedi.' }));
     if (result?.__err) {
@@ -999,6 +1003,7 @@ function BlacklistSection({ authorized }) {
   };
 
   const release = async (target) => {
+    if (!writable) return;
     const result = await releaseSuppression({
       email: target,
       generalOptIn: false,
@@ -1048,9 +1053,10 @@ function BlacklistSection({ authorized }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && add()}
-              placeholder="Kara listeye e-posta ekle"
+              disabled={!writable}
+              placeholder="Mutiba kara listesine e-posta ekle"
             />
-            <Button onClick={add} disabled={adding || !email.trim()}>
+            <Button onClick={add} disabled={!writable || adding || !email.trim()}>
               {adding ? <Loader2 className="size-4 animate-spin" /> : <ShieldBan className="size-4" />}
               Ekle
             </Button>
@@ -1093,7 +1099,9 @@ function BlacklistSection({ authorized }) {
                       <TableCell className="text-xs text-muted-foreground">{formatDateTime(item.suppressedAt)}</TableCell>
                       <TableCell><Badge variant={item.active ? 'destructive' : 'success'}>{item.active ? 'Engelli' : 'Serbest'}</Badge></TableCell>
                       <TableCell className="text-right">
-                        {item.active && <Button size="sm" variant="outline" disabled={releasing} onClick={() => release(item.email)}>Serbest bırak</Button>}
+                        {item.global && <Badge variant="muted">Tüm projeler</Badge>}
+                        {item.active && !item.global && item.source === 'cms' && item.reason === 'manual' &&
+                          <Button size="sm" variant="outline" disabled={!writable || releasing} onClick={() => release(item.email)}>Serbest bırak</Button>}
                       </TableCell>
                     </TableRow>
                     );
@@ -1142,7 +1150,7 @@ function MailListsPageInner() {
       <PageHeader
         section="Email"
         title="Mail Listeleri"
-        description="E-posta inceleme, listeler, abonelikler ve global kara liste"
+        description="E-posta inceleme, listeler, abonelikler ve kara liste"
       />
 
       <div className="grid gap-5 lg:grid-cols-[240px_1fr]">

@@ -14,8 +14,10 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
+import { canWriteMail } from '@/lib/grnt-mail.mjs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import {
+  useGetMailIntegrationQuery,
   useGetMailCampaignQuery,
   useCreateMailCampaignMutation,
   useUpdateMailCampaignMutation,
@@ -150,6 +152,7 @@ export default function CampaignEditPage() {
   const isNew = id === 'new';
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
 
   const {
     data: campaign,
@@ -241,7 +244,10 @@ export default function CampaignEditPage() {
   const isScheduled = status === 'scheduled';
   const isActive = ['queued', 'sending'].includes(status);
   const isPaused = status === 'paused';
-  const canEditDetails = isDraft || isPaused;
+  const writable = canWriteMail(integration, 'campaigns') && (isNew || (campaign && !campaign.migrationLocked));
+  const preparation = integration?.campaignPreparation === true;
+  const canPublish = writable && !preparation;
+  const canEditDetails = writable && (isDraft || (isPaused && !preparation));
   // Kapanmış koşu: kısmi (test) yayından sonra kalan kitleye devam edilebilir.
   const isFinished = ['sent', 'partial', 'failed'].includes(status);
   // Süre seçiliyse drip: stats polling'i gevşet — getStats her çağrıda kampanyanın
@@ -475,7 +481,12 @@ export default function CampaignEditPage() {
     if (!form.name.trim() || !form.channelKey || !form.templateId) {
       return setNotice('Ad, kanal ve şablon zorunlu.');
     }
+    if (!canEditDetails) return;
     const payload = isPaused ? buildPausedPayload() : buildPayload();
+    if (preparation) {
+      delete payload.sendConfig;
+      delete payload.schedule;
+    }
     if (isNew) {
       const r = await createCampaign(payload).unwrap().catch((e) => ({ __err: e?.data?.message || 'Oluşturulamadı' }));
       if (r?.__err) return setNotice(r.__err);
@@ -497,6 +508,18 @@ export default function CampaignEditPage() {
   const submitPublish = async () => {
     setPublishError('');
     setNotice('');
+    let confirmed = false;
+    if (!canPublish) return setPublishError('Bu kampanya salt okunur.');
+    if (!isScheduled) {
+      if (isFinished || publishWhen !== 'at' || !(new Date(form.schedule.startAt).getTime() >= Date.now() + 600000) ||
+          !(Number(form.schedule.durationMinutes) >= 60)) {
+        return setPublishError('Her gönderim için en az 10 dakika sonrası ve en az 60 dakika süre seçin. Tamamlanmış kampanya için yeni taslak oluşturun.');
+      }
+      if (!recipientCount) return setPublishError('Alıcı sayısı doğrulanamadı.');
+      const count = Math.min(Math.ceil(recipientCount * publishPercentNum / 100), Number(form.sendConfig.maxRecipients) || recipientCount);
+      confirmed = window.confirm(`${form.name} · ${id}\n${form.schedule.startAt} · ${form.schedule.durationMinutes} dakika\nEn fazla ${count} alıcı için zamanlama onaylansın mı?`);
+      if (!confirmed) return;
+    }
 
     if (isFinished) {
       const r = await continueCampaign({ id, percent: publishPercentNum })
@@ -545,7 +568,7 @@ export default function CampaignEditPage() {
       }).unwrap().catch((e) => ({ __err: e?.data?.message || 'Kampanya ayarları kaydedilemedi' }));
       if (saved?.__err) return setPublishError(saved.__err);
 
-      const r = await resumeCampaign({ id, ...schedule })
+      const r = await resumeCampaign({ id, ...schedule, ...(confirmed && { confirmed }) })
         .unwrap()
         .catch((e) => ({ __err: e?.data?.message || 'Kampanya yeniden başlatılamadı' }));
       if (r?.__err) return setPublishError(r.__err);
@@ -585,6 +608,7 @@ export default function CampaignEditPage() {
       }
       const r = await scheduleCampaign({
         id,
+        confirmed,
         startAt: payload.schedule.startAt,
         durationMinutes: payload.schedule.durationMinutes,
       })
@@ -660,7 +684,7 @@ export default function CampaignEditPage() {
       <PageHeader
         section="Email · Kampanya"
         title={isNew ? 'Yeni Kampanya' : form.name || 'Kampanya'}
-        description="Onaylı kullanıcılara toplu yayın — taslak oluştur, hazır olunca yayınla"
+        description={campaign?.migrationLocked ? 'Geçmiş kampanya. Bu kayıt salt okunur.' : preparation ? 'Taslak kaydedildiğinde e-posta gönderilmez. Zamanlama kapalı.' : 'Kampanya ayrıntıları'}
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/cms/email/campaigns"><Button variant="outline"><ArrowLeft className="size-4" /> Liste</Button></Link>
@@ -676,21 +700,21 @@ export default function CampaignEditPage() {
               </Button>
             )}
             {!isNew && (
-              <Button variant="outline" onClick={() => setPreviewOpen(true)} disabled={!form.templateId} title="Gönderilecek maili birebir gör">
+              <Button variant="outline" onClick={() => setPreviewOpen(true)} disabled={!form.templateId} title="Kaydedilen içeriği önizle">
                 <Eye className="size-4" /> Önizle
               </Button>
             )}
-            {isScheduled && (
+            {canPublish && isScheduled && (
               <Button variant="outline" onClick={doUnschedule} disabled={unscheduling}>
                 {unscheduling ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} Zamanlamayı İptal Et
               </Button>
             )}
-            {isActive && (
+            {canPublish && isActive && (
               <Button variant="outline" onClick={doPause} disabled={pausing}>
                 {pausing ? <Loader2 className="size-4 animate-spin" /> : <Pause className="size-4" />} Duraklat
               </Button>
             )}
-            {isPaused && (
+            {canPublish && isPaused && (
               <Button variant="outline" onClick={() => { setPublishError(''); setPublishOpen(true); }} disabled={resuming}>
                 {resuming ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Yeniden planla / sürdür
               </Button>
@@ -702,7 +726,7 @@ export default function CampaignEditPage() {
                 {creating || saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} {isPaused ? 'Değişiklikleri kaydet' : 'Kaydet'}
               </Button>
             )}
-            {isDraft && !isNew && (
+            {canPublish && isDraft && !isNew && (
               confirmDelete ? (
                 <Button variant="destructive" onClick={removeDraft} disabled={deleting}>
                   {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
@@ -753,7 +777,7 @@ export default function CampaignEditPage() {
                             name="channelListType"
                             value={g.type}
                             checked={listType === g.type}
-                            disabled={!isDraft}
+                            disabled={!writable || !isDraft}
                             onChange={() => {
                               setListTypeOverride(g.type);
                               // Yeni türde yoksa eski seçim geçersiz kalır — temizle.
@@ -764,7 +788,7 @@ export default function CampaignEditPage() {
                         </label>
                       ))}
                     </div>
-                    <select value={form.channelKey} onChange={(e) => set('channelKey', e.target.value)} disabled={!isDraft || !listType}
+                    <select value={form.channelKey} onChange={(e) => set('channelKey', e.target.value)} disabled={!writable || !isDraft || !listType}
                       className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring/30">
                       <option value="">— seçin —</option>
                       {listTypeItems.map((c) => (
@@ -785,7 +809,7 @@ export default function CampaignEditPage() {
                     <select value={form.templateId} onChange={(e) => set('templateId', e.target.value)} disabled={!canEditDetails}
                       className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring/30">
                       <option value="">— seçin —</option>
-                      {templates.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
+                      {templates.filter((t) => !preparation || t._id === form.templateId || t.status !== 'archived').map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
                     </select>
                   </div>
                 </div>
@@ -973,7 +997,7 @@ export default function CampaignEditPage() {
 
               {/* TEK eylem. Yüzde ve zaman kararı çekmecenin içinde; zamanlanmışta
                   yanına iptal gelir (saati değiştirmenin tek yolu odur). */}
-              {!isNew && (isDraft || isScheduled || isFinished || isPaused) && (
+              {canPublish && !isNew && (isDraft || isScheduled || isPaused) && (
                 <div className="flex gap-2">
                   <Button
                     className="flex-1"
@@ -998,22 +1022,22 @@ export default function CampaignEditPage() {
                   )}
                 </div>
               )}
-              {isDraft && !isNew && (
+              {canPublish && isDraft && !isNew && (
                 <p className="text-[11px] text-muted-foreground">
                   Kimlere ve ne zaman gideceğini yayın ekranında seçersiniz.
                 </p>
               )}
-              {isNew && <p className="text-xs text-muted-foreground">Önce taslağı oluşturun; ardından yayınlayabilir veya zamanlayabilirsiniz.</p>}
+              {isNew && !preparation && <p className="text-xs text-muted-foreground">Önce taslağı oluşturun; ardından yayınlayabilir veya zamanlayabilirsiniz.</p>}
             </CardContent>
           </Card>
         </div>
       )}
 
       {!isNew && (
-        <MailPreviewPanel campaignId={id} open={previewOpen} onClose={() => setPreviewOpen(false)} />
+        <MailPreviewPanel preparation={preparation} campaignId={id} open={previewOpen} onClose={() => setPreviewOpen(false)} />
       )}
 
-      {!isNew && (
+      {canPublish && !isNew && (
         <CampaignPublishSheet
           open={publishOpen}
           onOpenChange={(v) => { setPublishOpen(v); if (!v) setPublishError(''); }}

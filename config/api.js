@@ -7,6 +7,8 @@
  * Base URL `.env.local` içindeki NEXT_PUBLIC_BACKEND_URL ile override edilebilir.
  * Varsayılan: yerel backend (tinnten-server) → http://localhost:5001/api/v10
  */
+import { mailSegment } from '../lib/grnt-mail.mjs';
+
 const DEFAULT_API_VERSION = 'v10';
 
 /**
@@ -306,87 +308,85 @@ export const ENDPOINTS = {
     cmsServiceAgreements: '/company/partner-service-agreements/cms',
   },
   email: {
-    // Eski mock uçlar (kullanılmıyor ama referansta kalsın)
-    lists: '/email/lists',
-    history: '/email/history',
-    send: '/email/send',
+    // Bu ad alanı yalnız Tinnten Server'ın GRNT Mail bağlantısını kullanır.
+    integration: '/mail/cms/email/grnt-status',
     // Tek seferlik (ad-hoc) mail gönderimi + önizleme + dosya eki upload'ı
-    sendDirect: '/email/send-direct',
-    previewDirect: '/email/preview-direct',
-    attachmentUpload: '/email/attachments/upload',
+    sendDirect: '/mail/cms/email/send-direct',
+    previewDirect: '/mail/cms/email/preview-direct',
+    attachmentUpload: '/mail/cms/email/attachments/upload',
     // Kanallar (dinamik liste)
-    channels: '/email/channels',
-    channel: (id) => `/email/channels/${id}`,
-    channelMembers: (key) => `/email/channels/${key}/members`,
-    channelStats: (key) => `/email/channels/${key}/members/stats`,
+    channels: '/mail/cms/email/channels',
+    channel: (id) => `/mail/cms/email/channels/${mailSegment(id)}`,
+    channelMembers: (key) => `/mail/cms/email/channels/${mailSegment(key)}/members`,
+    channelStats: (key) => `/mail/cms/email/channels/${mailSegment(key)}/members/stats`,
     // DB kampanya şablonları (dosya .flt editöründen AYRI)
-    templates: '/email/templates',
-    template: (id) => `/email/templates/${id}`,
-    templatePreview: (id) => `/email/templates/${id}/preview`,
-    templateTestSend: (id) => `/email/templates/${id}/test-send`,
-    mediaAssets: '/email/media-assets',
+    templates: '/mail/cms/email/templates',
+    template: (id) => `/mail/cms/email/templates/${mailSegment(id)}`,
+    templatePreview: (id) => `/mail/cms/email/templates/${mailSegment(id)}/preview`,
+    templateTestSend: (id) => `/mail/cms/email/templates/${mailSegment(id)}/test-send`,
+    mediaAssets: '/mail/cms/email/media-assets',
     // Kampanyalar
-    campaigns: '/email/campaigns',
-    campaign: (id) => `/email/campaigns/${id}`,
-    campaignSend: (id) => `/email/campaigns/${id}/send`,
+    campaigns: '/mail/cms/email/campaigns',
+    campaign: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}`,
+    campaignSend: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/send`,
     // Kısmi (test) yayının kalanı: kampanyayı henüz almamış alıcılara yeni parti.
-    campaignContinue: (id) => `/email/campaigns/${id}/continue`,
+    campaignContinue: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/continue`,
     // Zamanlanmış yayın + yayılma (drip) + duraklat/sürdür + önizleme
-    campaignSchedule: (id) => `/email/campaigns/${id}/schedule`,
-    campaignUnschedule: (id) => `/email/campaigns/${id}/unschedule`,
+    campaignSchedule: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/schedule`,
+    campaignUnschedule: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/unschedule`,
     // Tekrarlı yayın: koşu başlarken zincirin sonraki halkası otomatik üretilir.
-    campaignRecurrence: (id) => `/email/campaigns/${id}/recurrence`,
-    campaignSeries: (id) => `/email/campaigns/${id}/series`,
-    campaignPause: (id) => `/email/campaigns/${id}/pause`,
-    campaignResume: (id) => `/email/campaigns/${id}/resume`,
-    campaignMergePreview: '/email/campaigns/merge-preview',
-    campaignMerge: '/email/campaigns/merge',
+    campaignRecurrence: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/recurrence`,
+    campaignSeries: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/series`,
+    campaignPause: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/pause`,
+    campaignResume: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/resume`,
+    campaignMergePreview: '/mail/cms/email/campaigns/merge-preview',
+    campaignMerge: '/mail/cms/email/campaigns/merge',
     // Kampanya kitle tükenmeden KENDİLİĞİNDEN kapanmaz; yarım kalan bir yayını
     // "bitti" saymanın tek yolu budur. Kalan kişi sayısı kayda yazılır.
-    campaignFinish: (id) => `/email/campaigns/${id}/finish`,
+    campaignFinish: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/finish`,
     // Yıkıcı: gönderim izlerini siler → aynı kişilere yeniden gidebilir.
-    campaignRestart: (id) => `/email/campaigns/${id}/restart`,
-    campaignPreview: (id) => `/email/campaigns/${id}/preview`,
-    campaignStats: (id) => `/email/campaigns/${id}/stats`,
-    campaignRecipients: (id) => `/email/campaigns/${id}/recipients`,
-    campaignSkipRecipient: (id) => `/email/campaigns/${id}/recipients/skip`,
-    campaignSuppressRecipient: (id) => `/email/campaigns/${id}/recipients/suppress`,
-    campaignTimeseries: (id) => `/email/campaigns/${id}/timeseries`,
+    campaignRestart: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/restart`,
+    campaignPreview: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/preview`,
+    campaignStats: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/stats`,
+    campaignRecipients: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/recipients`,
+    campaignSkipRecipient: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/recipients/skip`,
+    campaignSuppressRecipient: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/recipients/suppress`,
+    campaignTimeseries: (id) => `/mail/cms/email/campaigns/${mailSegment(id)}/timeseries`,
     // Yardımcı
-    mergeVariables: '/email/merge-variables',
+    mergeVariables: '/mail/cms/email/merge-variables',
     // Merge değişken katalogu (admin)
-    mergeSources: '/email/merge-variables/sources',
-    mergeDefs: '/email/merge-variables/defs',
-    mergeDef: (id) => `/email/merge-variables/defs/${id}`,
-    recipientCount: '/email/recipient-count',
+    mergeSources: '/mail/cms/email/merge-variables/sources',
+    mergeDefs: '/mail/cms/email/merge-variables/defs',
+    mergeDef: (id) => `/mail/cms/email/merge-variables/defs/${mailSegment(id)}`,
+    recipientCount: '/mail/cms/email/recipient-count',
     // Cron listeleri (DB sorgusu → cron-kanalı mail-list besleyen reçeteler)
-    cronLists: '/email/cron-lists',
-    cronList: (id) => `/email/cron-lists/${id}`,
-    cronListRun: (id) => `/email/cron-lists/${id}/run-now`,
-    cronListPreview: '/email/cron-lists/preview',
-    cronListSchema: '/email/cron-lists/schema',
+    cronLists: '/mail/cms/email/cron-lists',
+    cronList: (id) => `/mail/cms/email/cron-lists/${mailSegment(id)}`,
+    cronListRun: (id) => `/mail/cms/email/cron-lists/${mailSegment(id)}/run-now`,
+    cronListPreview: '/mail/cms/email/cron-lists/preview',
+    cronListSchema: '/mail/cms/email/cron-lists/schema',
     // Yazmasız test: kimlerin geleceğini + elenme nedenlerini döndürür.
-    cronListDryRun: '/email/cron-lists/dry-run',
-    cronListDryRunById: (id) => `/email/cron-lists/${id}/dry-run`,
+    cronListDryRun: '/mail/cms/email/cron-lists/dry-run',
+    cronListDryRunById: (id) => `/mail/cms/email/cron-lists/${mailSegment(id)}/dry-run`,
   },
   emailTemplates: {
-    cmsList: '/email-templates/cms',
-    cmsDetail: (name) => `/email-templates/cms/${name}`,
-    cmsCreate: '/email-templates/cms',
+    cmsList: '/mail/cms/email-templates/cms',
+    cmsDetail: (name) => `/mail/cms/email-templates/cms/${mailSegment(name)}`,
+    cmsCreate: '/mail/cms/email-templates/cms',
   },
   mailLog: {
-    cmsList: '/maillog/cms',
-    cmsDetail: (id) => `/maillog/cms/${id}`,
+    cmsList: '/mail/cms/maillog/cms',
+    cmsDetail: (id) => `/mail/cms/maillog/cms/${mailSegment(id)}`,
   },
   mailList: {
-    cmsList: '/mail-list/cms',
-    cmsStats: '/mail-list/cms/stats',
-    cmsDetail: '/mail-list/cms/detail',
-    cmsSearch: '/mail-list/cms/search',
-    cmsInspect: '/mail-list/cms/inspect',
-    cmsSuppressions: '/mail-list/cms/suppressions',
-    cmsSuppressionStats: '/mail-list/cms/suppressions/stats',
-    cmsSuppressionRelease: '/mail-list/cms/suppressions/release',
+    cmsList: '/mail/cms/mail-list/cms',
+    cmsStats: '/mail/cms/mail-list/cms/stats',
+    cmsDetail: '/mail/cms/mail-list/cms/detail',
+    cmsSearch: '/mail/cms/mail-list/cms/search',
+    cmsInspect: '/mail/cms/mail-list/cms/inspect',
+    cmsSuppressions: '/mail/cms/mail-list/cms/suppressions',
+    cmsSuppressionStats: '/mail/cms/mail-list/cms/suppressions/stats',
+    cmsSuppressionRelease: '/mail/cms/mail-list/cms/suppressions/release',
   },
   files: {
     cmsStats: '/files/cms/stats',
@@ -496,12 +496,11 @@ export const ENDPOINTS = {
       `/fetcher/domains/${encodeURIComponent(d)}/schemas/language`,
   },
   inbox: {
-    cmsList: '/inbox/cms',
-    cmsDelete: '/inbox/cms',
-    cmsDeleteJob: (id) => `/inbox/cms/delete-jobs/${id}`,
+    cmsList: '/mail/cms/inbox/cms',
     cmsSync: '/mail/cms/inbox/cms/sync',
-    cmsDetail: '/inbox/cms/detail',
-    cmsRead: '/inbox/cms/read',
+    cmsDelete: '/mail/cms/inbox/cms',
+    cmsDetail: '/mail/cms/inbox/cms/detail',
+    cmsRead: '/mail/cms/inbox/cms/read',
   },
   sms: {
     cmsList: '/sms/cms',

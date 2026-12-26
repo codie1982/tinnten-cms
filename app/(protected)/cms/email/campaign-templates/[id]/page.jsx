@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Save, Loader2, ArrowLeft, Eye, Send, X, Type, LayoutTemplate } from 'lucide-react';
 import { RoleGuard } from '@/components/auth/role-guard';
@@ -19,7 +19,9 @@ import { MailPreviewPanel } from '@/components/email/mail-preview-panel';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import { CONTENT_LOCALES } from '@/config/api';
 import {
+  useGetMailIntegrationQuery,
   useGetMailTemplateQuery,
+  useCreateMailTemplateMutation,
   useUpdateMailTemplateMutation,
   useGetMergeVariablesQuery,
   useTestSendMailTemplateMutation,
@@ -58,9 +60,13 @@ export default function CampaignTemplateEditPage() {
   const { id } = useParams();
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const preparation = integration?.campaignPreparation === true;
 
   const { data: tpl, isLoading } = useGetMailTemplateQuery(id, { skip: !authorized || !id });
   const { data: variables = [] } = useGetMergeVariablesQuery(undefined, { skip: !authorized });
+  const router = useRouter();
+  const [copyTemplate, { isLoading: copying }] = useCreateMailTemplateMutation();
   const [updateTemplate, { isLoading: saving }] = useUpdateMailTemplateMutation();
   const [testSendTemplate] = useTestSendMailTemplateMutation();
 
@@ -126,6 +132,14 @@ export default function CampaignTemplateEditPage() {
   };
 
   const save = async () => {
+    if (tpl?.migrationLocked) {
+      try {
+        const copy = await copyTemplate({ ...form, status: 'draft', name: form.name + ' (kopya)' }).unwrap();
+        return router.push('/cms/email/campaign-templates/' + copy._id);
+      } catch (error) {
+        return setNotice(error?.data?.message || 'Kopya kaydedilemedi.');
+      }
+    }
     const r = await updateTemplate({ id, ...form }).unwrap().catch((e) => ({ __err: e?.data?.message || 'Kaydedilemedi' }));
     setNotice(r?.__err || 'Şablon kaydedildi.');
   };
@@ -133,6 +147,7 @@ export default function CampaignTemplateEditPage() {
   // Önizleme artık gömülü kart değil, kampanyadakiyle AYNI modal (izole iframe).
   // Kaydedilmemiş değişiklikler sunucudaki şablondan render edilmez → önce kaydet.
   const doPreview = async () => {
+    if (tpl?.migrationLocked) return setPreviewOpen(true);
     setNotice('');
     const r = await updateTemplate({ id, ...form }).unwrap()
       .catch((e) => ({ __err: e?.data?.message || 'Kaydedilemedi' }));
@@ -182,16 +197,17 @@ export default function CampaignTemplateEditPage() {
         actions={
           <div className="flex gap-2">
             <Link href="/cms/email/campaign-templates"><Button variant="outline"><ArrowLeft className="size-4" /> Liste</Button></Link>
-            <Button variant="outline" onClick={doPreview} disabled={saving} title="Kaydedip gönderilecek hâliyle açar">
+            <Button variant="outline" onClick={doPreview} disabled={saving} title="Kayıtlı şablonu önizle">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />} Önizle
             </Button>
-            <Button onClick={save} disabled={saving}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet
+            <Button onClick={save} disabled={!tpl || saving || copying}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} {tpl?.migrationLocked ? 'Taslak kopyası oluştur' : 'Kaydet'}
             </Button>
           </div>
         }
       />
 
+      {tpl?.migrationLocked && <Alert variant="info" className="mb-4"><AlertDescription>Geçmiş şablon korunur. Önizleme kayıtlı içeriği gösterir. Değişikliklerinizi yeni bir taslak olarak kaydedebilirsiniz.</AlertDescription></Alert>}
       {notice && <Alert variant="info" className="mb-4"><AlertDescription>{notice}</AlertDescription></Alert>}
 
       {isLoading ? (
@@ -282,7 +298,7 @@ export default function CampaignTemplateEditPage() {
               </p>
 
               {/* Demo / Test gönder — kayıtlı şablonu örnek değerlerle kendi adresinize atın */}
-              <div className="space-y-2 rounded-md border border-dashed border-border p-3">
+              {!preparation && <div className="space-y-2 rounded-md border border-dashed border-border p-3">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                   <Send className="size-3.5" /> Demo / Test gönder
                 </div>
@@ -324,7 +340,7 @@ export default function CampaignTemplateEditPage() {
 
                 {demoNotice && <p className="text-[11px] font-medium text-emerald-600">{demoNotice}</p>}
                 {demoError && <p className="text-[11px] text-destructive">{demoError}</p>}
-              </div>
+              </div>}
             </CardContent>
           </Card>
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   Send, Loader2, Paperclip, X, Upload, File as FileIcon, AlertCircle, Eye,
@@ -18,30 +18,20 @@ import { MailTemplateEditor } from '@/components/cms/mail-template-editor';
 import { useFileUpload, formatBytes } from '@/hooks/use-file-upload';
 import { uploadMailAttachment } from '@/lib/mail-attachment-upload';
 import { takeComposePrefill } from '@/lib/mail-compose-handoff';
+import { canWriteMail, flowDomain, jobMessage, mailSegment } from '@/lib/grnt-mail.mjs';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import {
+  useGetMailIntegrationQuery,
+  useLazyGetGrntResourceQuery,
+  useGetGrntResourceQuery,
   useGetMergeVariablesQuery,
   useSendDirectMailMutation,
   usePreviewDirectMailMutation,
 } from '@/redux/services';
 
-// Sabit gönderen adresleri — yeni adres için bu diziye satır ekleyin.
-// no-reply@tinten.ai (tireli) backend'in doğrulanmış SES gönderenidir (MAIL_FROM).
-const FROM_ADDRESSES = [
-  { value: 'no-reply@tinten.ai', label: 'Bildirim · no-reply@tinten.ai' },
-  { value: 'engin.erol@tinten.ai', label: 'Engin Erol · engin.erol@tinten.ai' },
-];
-
-const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10MB / dosya
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// "a@b.com, c@d.com; e@f.com" → ['a@b.com', 'c@d.com', 'e@f.com']
-const parseRecipients = (raw) =>
-  String(raw || '')
-    .split(/[,;\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+const MAX_ATTACHMENT_SIZE = 1024 * 1024;
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+\/=?^_{|}~-]+@(?:[a-z0-9-]+\.)+[a-z]{2,63}$/i;
 
 // Editör HTML'i görsel olarak boş mu? (etiketleri sıyırıp bak)
 const isHtmlEmpty = (html) =>
@@ -71,7 +61,23 @@ export default function ComposeMailPage() {
   const [sendDirectMail, { isLoading: sending }] = useSendDirectMailMutation();
   const [previewDirectMail, { isLoading: previewing }] = usePreviewDirectMailMutation();
 
-  const [from, setFrom] = useState(FROM_ADDRESSES[0].value);
+  const integration = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const [replyToId, setReplyToId] = useState(null);
+  const domain = flowDomain(integration.data, replyToId ? 'inbox' : 'direct');
+  const writable = canWriteMail(integration.data, 'direct');
+  const replyBlocked = Boolean(replyToId && (!writable || !integration.data?.inbox));
+  const { currentData: settings, isError: settingsError } = useGetGrntResourceQuery({
+    domain, resource: 'settings',
+  }, { skip: !domain, refetchOnMountOrArgChange: true });
+  const senders = (settings?.senders || []).filter(sender => sender.enabled && domain === 'mutiba.com' && sender.address === 'no-reply@mutiba.com')
+    .map(s => ({ value: s.address, label: [s.name, s.address].filter(Boolean).join(' · ') }));
+  const maySend = writable && settings?.deliveryEnabled === true && settings.domainId === domain && !settingsError && !replyBlocked;
+  const [selectedSender, setFrom] = useState('');
+  const from = senders.find(s => s.value === selectedSender)?.value ||
+    senders.find(s => s.value === settings?.defaultSender)?.value || senders[0]?.value || '';
+  const pendingMail = useRef(null);
+  const [lookup] = useLazyGetGrntResourceQuery();
+  const [job, setJob] = useState(null);
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState('');
   const [bodyHtml, setBodyHtml] = useState('');
@@ -79,6 +85,30 @@ export default function ComposeMailPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null); // { html: string|null } | null (null=kapalı, html=null=yükleniyor)
+
+  // Poll the accepted job by its own domain and ID. Never repeat a POST while checking status.
+  useEffect(() => {
+    if (!job) return;
+    let stopped = false;
+    let timer;
+    let tries = 0;
+    const check = async () => {
+      try {
+        const status = await lookup({ domain: job.domainId, resource: 'jobs/' + job.id }, false).unwrap();
+        if (stopped) return;
+        if (status?.id !== job.id) throw new Error();
+        setNotice(jobMessage(status));
+        if (['queued', 'processing'].includes(status.state)) {
+          if (++tries < 30) timer = setTimeout(check, 2000);
+          else setNotice('İşlem bekliyor. Durumu Gönderilenler bölümünden kontrol edin.');
+        }
+      } catch {
+        if (!stopped) setNotice(jobMessage(null));
+      }
+    };
+    timer = setTimeout(check, 1000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [job, lookup]);
 
   // Gelen kutusundan Cevapla/İlet devri (sessionStorage) — bir kerelik doldurma.
   useEffect(() => {
@@ -88,14 +118,16 @@ export default function ComposeMailPage() {
     if (draft.subject != null) setSubject(String(draft.subject));
     if (draft.html != null) setBodyHtml(String(draft.html));
     // Yalnızca izinli (SES doğrulanmış) gönderen adreslerini kabul et.
-    if (draft.from && FROM_ADDRESSES.some((a) => a.value === draft.from)) setFrom(draft.from);
+    if (draft.from) setFrom(draft.from);
+    if (draft.replyToId) setReplyToId(draft.replyToId);
   }, []);
 
   // Dosya eklenince otomatik upload başlat; sonucu id bazlı sakla.
   const startUpload = async ({ id, file }) => {
+    if (!maySend) return;
     setUploads((u) => ({ ...u, [id]: { status: 'uploading' } }));
     try {
-      const res = await uploadMailAttachment(file);
+      const res = await uploadMailAttachment(file, replyToId);
       setUploads((u) => ({ ...u, [id]: { status: 'done', ...res } }));
     } catch (e) {
       setUploads((u) => ({ ...u, [id]: { status: 'error', error: e?.message || 'Yüklenemedi' } }));
@@ -108,6 +140,7 @@ export default function ComposeMailPage() {
   ] = useFileUpload({
     multiple: true,
     maxSize: MAX_ATTACHMENT_SIZE,
+    maxFiles: 10,
     onFilesAdded: (added) => added.forEach(startUpload),
   });
 
@@ -123,6 +156,7 @@ export default function ComposeMailPage() {
   const uploading = files.some((f) => uploads[f.id]?.status === 'uploading');
 
   const reset = () => {
+    setReplyToId(null);
     setTo('');
     setSubject('');
     setBodyHtml('');
@@ -131,13 +165,16 @@ export default function ComposeMailPage() {
   };
 
   const submit = async () => {
+    if (!maySend || sending) return;
+    setJob(null);
     setNotice('');
     setError('');
 
-    const recipients = parseRecipients(to);
-    if (recipients.length === 0) { setError('En az bir alıcı e-posta adresi girin.'); return; }
-    const invalid = recipients.filter((e) => !EMAIL_RE.test(e));
-    if (invalid.length) { setError(`Geçersiz e-posta adresi: ${invalid.join(', ')}`); return; }
+    const recipient = to.trim();
+    if (!EMAIL_RE.test(recipient)) {
+      setError('Tek bir geçerli alıcı e-posta adresi girin.');
+      return;
+    }
     if (!subject.trim()) { setError('Konu boş olamaz.'); return; }
     if (isHtmlEmpty(bodyHtml)) { setError('Mail içeriği boş olamaz.'); return; }
     if (uploading) { setError('Ekler hâlâ yükleniyor, lütfen bekleyin.'); return; }
@@ -145,30 +182,41 @@ export default function ComposeMailPage() {
     const attachments = files
       .map((f) => uploads[f.id])
       .filter((u) => u?.status === 'done')
-      .map((u) => ({ filename: u.filename, url: u.url, key: u.key }));
+      .map((u) => ({ filename: u.filename, key: u.key }));
 
-    const r = await sendDirectMail({
-      from,
-      to: recipients,
-      subject: subject.trim(),
-      html: bodyHtml,
-      attachments,
-    })
+    if (!from) { setError('Gönderici adresi doğrulanmadı.'); return; }
+    if (files.length !== attachments.length) { setError('Yüklenemeyen ekleri kaldırın veya yeniden yükleyin.'); return; }
+    const body = { from, to: [recipient], subject: subject.trim(), html: bodyHtml, locale: 'tr', attachments,
+      ...(replyToId && { replyToId }) };
+    const fingerprint = JSON.stringify([domain, body]);
+    if (pendingMail.current?.fingerprint !== fingerprint) {
+      pendingMail.current = { fingerprint, identity: crypto.randomUUID() };
+    }
+    const r = await sendDirectMail({ ...body, idempotencyKey: pendingMail.current.identity })
       .unwrap()
       .catch((e) => ({ __err: errorMessage(e, 'Mail gönderilemedi.') }));
 
     if (r?.__err) { setError(r.__err); return; }
-    setNotice(`Mail gönderildi → ${recipients.join(', ')}`);
+    if (typeof r?.id !== 'string' || r.domainId !== domain || !/^[\w-]{1,160}$/.test(r.id)) {
+      setError(jobMessage(null));
+      return;
+    }
+    pendingMail.current = null;
+    setJob({ id: mailSegment(r.id), domainId: domain });
+    setNotice(jobMessage(r));
     reset();
   };
 
-  // Önizleme: gövdeyi backend'e gönderip FTL header/footer ile sarılmış tam HTML'i
-  // modal iframe'de gösterir (gönderilecek mail'in birebir görünümü).
+  // The direct message body is rendered inside a sandboxed iframe.
   const openPreview = async () => {
     setError('');
     if (isHtmlEmpty(bodyHtml)) { setError('Önizleme için önce içerik girin.'); return; }
+    if (!settings?.permissions?.includes('preview') || replyBlocked) {
+      setPreview({ html: bodyHtml });
+      return;
+    }
     setPreview({ html: null }); // modalı aç, yükleniyor durumunu göster
-    const r = await previewDirectMail({ html: bodyHtml, locale: 'tr' })
+    const r = await previewDirectMail({ html: bodyHtml, locale: 'tr', ...(replyToId && { replyToId }) })
       .unwrap()
       .catch((e) => ({ __err: errorMessage(e, 'Önizleme alınamadı.') }));
     if (r?.__err) { setPreview(null); setError(r.__err); return; }
@@ -180,19 +228,23 @@ export default function ComposeMailPage() {
       <PageHeader
         section="Email"
         title="Yeni Mail"
-        description="@tinten.ai adreslerinden zengin içerikli, ekli e-posta gönderin"
+        description="Yetkili gönderici adresinizle ekli e-posta gönderin"
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={openPreview} disabled={previewing || sending}>
               {previewing ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />} Önizle
             </Button>
-            <Button onClick={submit} disabled={sending || uploading}>
+            <Button onClick={submit} disabled={sending || uploading || !maySend || !from}>
               {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Gönder
             </Button>
           </div>
         }
       />
 
+      {replyBlocked && <Alert variant="warning" className="mb-4"><AlertDescription>Bu gelen kutusu için yanıtlama henüz etkin değil.</AlertDescription></Alert>}
+      {writable && !maySend && !replyBlocked && (
+        <Alert variant="warning" className="mb-4"><AlertDescription>Bu alan adı için gönderim henüz etkin değil.</AlertDescription></Alert>
+      )}
       {notice && (
         <Alert variant="info" className="mb-4"><AlertDescription>{notice}</AlertDescription></Alert>
       )}
@@ -213,18 +265,21 @@ export default function ComposeMailPage() {
                 <Select value={from} onValueChange={setFrom}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {FROM_ADDRESSES.map((a) => (
+                    {senders.map((a) => (
                       <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-muted-foreground">Kime (virgülle çoklu)</label>
+                <label htmlFor="mail-to" className="mb-1 block text-xs text-muted-foreground">Kime (tek alıcı)</label>
                 <Input
+                  id="mail-to"
+                  type="email"
                   value={to}
+                  readOnly={Boolean(replyToId)}
                   onChange={(e) => setTo(e.target.value)}
-                  placeholder="ornek@firma.com, ikinci@firma.com"
+                  placeholder="ornek@firma.com"
                 />
               </div>
             </div>
@@ -236,7 +291,7 @@ export default function ComposeMailPage() {
               <label className="mb-1 block text-xs text-muted-foreground">İçerik</label>
               <MailTemplateEditor value={bodyHtml} onChange={setBodyHtml} variables={variables} />
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Değişkenler {`{{USER_NAME}}`} gibi düz metin olarak eklenir; alıcıya göre gönderimde doldurulur.
+                Tekil e-postalarda değişkenler düz metin olarak kalır. Göndermeden önce içeriği önizleyin.
               </p>
             </div>
           </CardContent>
@@ -253,11 +308,12 @@ export default function ComposeMailPage() {
               onDragEnter={handleDragEnter}
               onDragLeave={handleDragLeave}
               onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              onClick={openFileDialog}
+              onDrop={maySend ? handleDrop : event => event.preventDefault()}
+              onClick={maySend ? openFileDialog : undefined}
+              aria-disabled={!maySend}
               className={cn(
                 'flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground transition-colors',
-                isDragging ? 'border-primary bg-primary/5' : 'border-input hover:bg-accent',
+                !maySend ? 'cursor-not-allowed opacity-60' : isDragging ? 'border-primary bg-primary/5' : 'border-input hover:bg-accent',
               )}
             >
               <Upload className="size-5" />
@@ -265,7 +321,7 @@ export default function ComposeMailPage() {
               <span className="text-[11px]">Maks. {formatBytes(MAX_ATTACHMENT_SIZE)} / dosya</span>
             </div>
             {/* input dropzone dışında → tıklama olayı geri sarmalayıcıya sıçramaz */}
-            <input {...getInputProps()} className="sr-only" />
+            <input {...getInputProps()} disabled={!maySend} className="sr-only" />
 
             {fileErrors.length > 0 && <p className="text-xs text-destructive">{fileErrors[0]}</p>}
 

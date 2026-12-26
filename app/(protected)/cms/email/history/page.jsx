@@ -17,7 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
-import { useGetSentMailsQuery, useGetSentMailQuery } from '@/redux/services';
+import { MailAttachmentDownload } from '@/components/email/mail-attachment-download';
+import { useGetMailIntegrationQuery, useGetSentMailsQuery, useGetSentMailQuery } from '@/redux/services';
 
 const PAGE_SIZE = 20;
 const MAIL_STATUS_META = {
@@ -51,6 +52,7 @@ export default function SentMailsPage() {
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
 
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
   const [search, setSearch] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [status, setStatus] = useState('all');
@@ -203,6 +205,13 @@ export default function SentMailsPage() {
                       {formatTrDateTime(detail.openedAt)}
                     </div>
                   </div>
+                  {integration?.history && detail.attachments?.length > 0 &&
+                    <div className="flex flex-wrap gap-2">
+                      {detail.attachments.map(attachment => (
+                        <MailAttachmentDownload key={attachment.id} domain={integration.historyDomain} resource="messages"
+                          messageId={detail.id} attachment={attachment} />
+                      ))}
+                    </div>}
                   {detail.error && <Alert variant="destructive"><AlertDescription>{detail.error}</AlertDescription></Alert>}
                   {detail.status === 'queued' ? (
                     <Alert variant="info">

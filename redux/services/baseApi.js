@@ -2,6 +2,7 @@
 
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_BASE_URL } from '@/config/api';
+import { allowMailRequest } from '@/lib/grnt-mail.mjs';
 import { getAuthToken, setAuthToken } from '@/lib/authToken';
 import { refreshSessionToken } from '@/lib/sessionRefresh';
 
@@ -41,6 +42,15 @@ const rawBaseQuery = fetchBaseQuery({
  * Backend `{ status: { description } }` veya `{ message }` döndürebilir → tek tip mesaj.
  */
 const baseQueryWithNormalize = async (args, api, extraOptions) => {
+  const url = typeof args === 'string' ? args : args.url;
+  if (url?.startsWith('/mail/')) {
+    const integration = baseApi.endpoints.getMailIntegration.select()(api.getState());
+    if (!allowMailRequest(integration.isError ? null : integration.data, url, args.method || 'GET')) {
+      const message = 'GRNT Mail bu işlem için henüz yetki vermedi.';
+      return { error: { status: 409, normalizedMessage: message, data: { message } } };
+    }
+    args = { ...(typeof args === 'string' ? { url } : args), redirect: 'error', cache: 'no-store' };
+  }
   let result = await rawBaseQuery(args, api, extraOptions);
 
   // 401 güvenlik ağı: access token süresi dolmuşsa NextAuth session'ını tazele

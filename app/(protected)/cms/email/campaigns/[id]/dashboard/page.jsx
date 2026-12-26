@@ -23,6 +23,7 @@ import { MailPreviewPanel } from '@/components/email/mail-preview-panel';
 import { CampaignPublishSheet } from '@/components/email/campaign-publish-sheet';
 import { CMS_ROLES, canAccess } from '@/lib/roles';
 import {
+  useGetMailIntegrationQuery,
   useGetMailCampaignQuery,
   useGetMailCampaignStatsQuery,
   useGetMailCampaignRecipientsQuery,
@@ -101,6 +102,8 @@ export default function CampaignDashboardPage() {
   const { id } = useParams();
   const { data: session } = useSession();
   const authorized = canAccess(session?.roles ?? [], [CMS_ROLES.EDITOR]);
+  const { data: integration } = useGetMailIntegrationQuery(undefined, { skip: !authorized });
+  const preparation = integration?.campaignPreparation === true;
   const [engagement, setEngagement] = useState('all');
   const [deliveryState, setDeliveryState] = useState('sent');
   const [page, setPage] = useState(1);
@@ -383,6 +386,7 @@ export default function CampaignDashboardPage() {
             <Button variant="outline" onClick={refreshAll} disabled={busy}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
             </Button>
+            {!preparation && <>
             {isActive && (
               <Button variant="outline" onClick={doPause} disabled={pausing}>
                 {pausing ? <Loader2 className="size-4 animate-spin" /> : <Pause className="size-4" />} Duraklat
@@ -411,6 +415,7 @@ export default function CampaignDashboardPage() {
                 {restarting ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />} Baştan Başlat
               </Button>
             )}
+            </>}
           </div>
         }
       />
@@ -422,7 +427,7 @@ export default function CampaignDashboardPage() {
           <AlertDescription>
             {campaign?.pausedReason
               || `Bu partinin gönderimi bitti. Listede henüz mail almamış ${formatCount(waiting)} kişi var.`}
-            {' '}Kalanlara göndermek için “Devam Et”, kampanyayı burada kapatmak için “Bitir”.
+            {!preparation && ' Kalanlara göndermek için “Devam Et”, kampanyayı burada kapatmak için “Bitir”.'}
           </AlertDescription>
         </Alert>
       )}
@@ -637,7 +642,7 @@ export default function CampaignDashboardPage() {
                               ? (r.sentAt ? fmtDateTime(r.sentAt) : 'Gönderim sırası bekleniyor')
                               : (r.status === 'not_targeted' ? 'Henüz hedeflenmedi' : `${r.status}${r.error ? ` · ${r.error}` : ''}`)}
                         </TableCell>
-                        {deliveryState === 'sent' && <TableCell className="text-right">
+                        {!preparation && deliveryState === 'sent' && <TableCell className="text-right">
                           <Button
                             size="sm"
                             variant="ghost"
@@ -647,7 +652,7 @@ export default function CampaignDashboardPage() {
                             <Eye className="size-4" />
                           </Button>
                         </TableCell>}
-                        {deliveryState === 'queued' && <TableCell className="text-right">
+                        {!preparation && deliveryState === 'queued' && <TableCell className="text-right">
                           <Button
                             size="sm"
                             variant="outline"
