@@ -119,6 +119,9 @@ export const productsApi = baseApi.injectEndpoints({
         url: ENDPOINTS.products.cmsFormGenerate(id),
         method: 'POST',
         body,
+        // Senkron LLM agent çağrısı (FormFieldExtractorAgent) → varsayılan
+        // istek timeout'unu (API_TIMEOUT) aşabilir.
+        timeout: 90_000,
       }),
       transformResponse: (res) => res?.data ?? res,
     }),

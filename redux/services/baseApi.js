@@ -1,7 +1,7 @@
 'use client';
 
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import { API_BASE_URL } from '@/config/api';
+import { API_BASE_URL, API_TIMEOUT } from '@/config/api';
 import { getAuthToken, setAuthToken } from '@/lib/authToken';
 import { refreshSessionToken } from '@/lib/sessionRefresh';
 
@@ -12,6 +12,13 @@ import { refreshSessionToken } from '@/lib/sessionRefresh';
  * - prepareHeaders: NextAuth oturum token'ını (in-memory store üzerinden) otomatik ekler.
  *   Token, useSyncAuthToken hook'u ile session'dan senkronize edilir; Redux auth slice
  *   varsa oradan da okunur.
+ * - timeout: config/api.js → API_TIMEOUT (30s), lib/http.js'teki axios istemcisiyle
+ *   aynı varsayılan. Backend hiç yanıt vermezse istek süresiz asılı kalmasın diye.
+ *   Bir endpoint'in daha uzun sürebileceği BİLİNİYORSA (örn. senkron LLM çağrısı,
+ *   backend'in kendisi uzun bir proxy timeout'u ile bekliyor), o endpoint'in
+ *   `query()` fonksiyonunun döndürdüğü nesneye kendi `timeout` alanını ekleyerek
+ *   bu varsayılanı override edebilir — fetchBaseQuery bunu per-request destekler
+ *   (bkz. redux/services/aiApi.js, fetcherApi.js örnekleri).
  * - tagTypes: cache invalidation için kaynak etiketleri. Mutasyonlar ilgili tag'i
  *   invalidate ederek otomatik refetch tetikler.
  *
@@ -20,6 +27,7 @@ import { refreshSessionToken } from '@/lib/sessionRefresh';
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
   credentials: 'include',
+  timeout: API_TIMEOUT,
   prepareHeaders: (headers, { getState }) => {
     // 1) in-memory token (useSyncAuthToken ile session'dan doldurulur)
     // 2) redux auth slice fallback
@@ -56,9 +64,11 @@ const baseQueryWithNormalize = async (args, api, extraOptions) => {
   if (result.error) {
     const d = result.error.data;
     const message =
-      (d && (d.message || d?.status?.description)) ||
-      result.error.error ||
-      'Sunucu hatası oluştu.';
+      result.error.status === 'TIMEOUT_ERROR'
+        ? 'İstek zaman aşımına uğradı. Lütfen tekrar deneyin.'
+        : (d && (d.message || d?.status?.description)) ||
+          result.error.error ||
+          'Sunucu hatası oluştu.';
     result.error.normalizedMessage = message;
   }
   return result;

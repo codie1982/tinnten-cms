@@ -43,7 +43,9 @@ export const aiApi = baseApi.injectEndpoints({
      * Backend'de dakikada 5 istekle sınırlı.
      */
     previewAssistantIntents: build.mutation({
-      query: (body) => ({ url: ENDPOINTS.assistants.previewIntents, method: 'POST', body }),
+      // Senkron LLM çağrısı (agent birden çok tool için sırayla üretim yapabilir)
+      // → varsayılan istek timeout'unu (API_TIMEOUT) aşabilir.
+      query: (body) => ({ url: ENDPOINTS.assistants.previewIntents, method: 'POST', body, timeout: 90_000 }),
       transformResponse: (res) => res?.data ?? res, // { toolDefinitions: [...] }
     }),
     /**
