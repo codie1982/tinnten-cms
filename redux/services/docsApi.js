@@ -51,7 +51,9 @@ export const docsApi = baseApi.injectEndpoints({
       invalidatesTags: (r, e, { slug }) => [{ type: 'Doc', id: slug }, { type: 'Doc', id: 'LIST' }],
     }),
     translateDoc: build.mutation({
-      query: ({ slug, ...body }) => ({ url: ENDPOINTS.docs.translate(slug), method: 'POST', body }),
+      // Hedef dil başına paralel OpenAI çağrısı yapar; uzun dökümanlarda
+      // varsayılan istek timeout'unu (API_TIMEOUT) aşabilir.
+      query: ({ slug, ...body }) => ({ url: ENDPOINTS.docs.translate(slug), method: 'POST', body, timeout: 90_000 }),
       transformResponse: (res) => res?.data ?? res, // { translated, failed }
       invalidatesTags: (r, e, { slug }) => [{ type: 'Doc', id: slug }, { type: 'Doc', id: 'LIST' }],
     }),

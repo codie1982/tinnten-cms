@@ -17,6 +17,9 @@ export const translationApi = baseApi.injectEndpoints({
         url: '/translate',
         method: 'POST',
         body: { text, locales, context },
+        // Tek LLM çağrısında tüm hedef diller üretilir → varsayılan istek
+        // timeout'unu (API_TIMEOUT) aşabilir.
+        timeout: 60_000,
       }),
       transformResponse: (res) => res?.data ?? res,
     }),

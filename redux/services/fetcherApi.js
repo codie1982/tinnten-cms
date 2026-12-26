@@ -280,16 +280,20 @@ export const fetcherApi = baseApi.injectEndpoints({
       query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainAnalysisStart(domain), method: 'POST', body }), // { patternsOnly?, autoStartAfter? }
       transformResponse: (res) => res?.data ?? res,
     }),
+    // Backend bunu fetcher servisine 60s timeout'lu proxy'ler (fetcherController.js
+    // fetcherRequest) → CMS tarafı da en az o kadar beklemeli.
     generateDomainSchemas: build.mutation({
-      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasGenerate(domain), method: 'POST', body }), // { patterns:[{pattern,family}] }
+      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasGenerate(domain), method: 'POST', body, timeout: 70_000 }), // { patterns:[{pattern,family}] }
       transformResponse: (res) => res?.data ?? res,
     }),
+    // Backend bunu fetcher servisine 120s timeout'lu proxy'ler.
     testDomainSchema: build.mutation({
-      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasTest(domain), method: 'POST', body }), // { pattern, css_schema, urls?, maxSamples? }
+      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasTest(domain), method: 'POST', body, timeout: 130_000 }), // { pattern, css_schema, urls?, maxSamples? }
       transformResponse: (res) => res?.data ?? res,
     }),
+    // Backend bunu fetcher servisine 60s timeout'lu proxy'ler.
     commitDomainSchemas: build.mutation({
-      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasCommit(domain), method: 'POST', body }), // { schemas, indexSettings?, startCrawl? }
+      query: ({ domain, ...body }) => ({ url: ENDPOINTS.fetcher.domainSchemasCommit(domain), method: 'POST', body, timeout: 70_000 }), // { schemas, indexSettings?, startCrawl? }
       transformResponse: (res) => res?.data ?? res,
       invalidatesTags: (r, e, { domain }) => [{ type: 'FetcherDomain', id: domain }, { type: 'FetcherDomain', id: 'LIST' }, { type: 'FetcherConfig', id: domain }],
     }),
