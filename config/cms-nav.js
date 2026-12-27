@@ -11,6 +11,7 @@ import {
   CreditCard,
   Activity,
   Compass,
+  PenLine,
   Files,
   MoreHorizontal,
   MessagesSquare,
@@ -71,6 +72,7 @@ export const CMS_NAV = [
   },
 
   { heading: 'İÇERİKLER' },
+  { title: 'Blog', icon: PenLine, path: '/cms/content/blog', roles: [CMS_ROLES.EDITOR] },
   {
     title: 'Keşfet',
     icon: Compass,

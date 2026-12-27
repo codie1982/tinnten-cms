@@ -199,6 +199,10 @@ export const ENDPOINTS = {
   dashboard: {
     stats: '/cms/dashboard/stats',
   },
+  blog: {
+    list: '/blog/cms',
+    post: (slug) => `/blog/cms/${encodeURIComponent(slug)}`,
+  },
   faq: {
     cmsList: '/faq/cms',
     create: '/faq/cms',

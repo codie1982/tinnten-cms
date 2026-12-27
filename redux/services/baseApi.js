@@ -140,6 +140,7 @@ export const baseApi = createApi({
     'Package',
     'PackageCode',
     'Dashboard',
+    'Blog',
     'Faq',
     'ErrorIssue',
     'Conversation',

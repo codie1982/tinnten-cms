@@ -27,6 +27,7 @@ export * from './legalApi';
 export * from './settingsApi';
 export * from './translationApi';
 export * from './dashboardApi';
+export * from './blogApi';
 export * from './faqApi';
 export * from './connectorsApi';
 export * from './errorMonitoringApi';
