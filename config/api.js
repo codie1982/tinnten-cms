@@ -266,6 +266,10 @@ export const ENDPOINTS = {
       `/products/cms/product/${id}/gallery/image/${imageid}`,
     cmsVariants: (id) => `/products/cms/product/${id}/variants`,
   },
+  companyTemplates: {
+    category: '/cms/company-category-templates',
+    group: '/cms/feature-group-templates',
+  },
   /** Ürün ve sistem hizmet kategorileri. */
   categories: {
     general: '/categories/general',

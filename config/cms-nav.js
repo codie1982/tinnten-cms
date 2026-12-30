@@ -122,6 +122,7 @@ export const CMS_NAV = [
     roles: [CMS_ROLES.ADMIN],
     children: [
       { title: 'Tüm Firmalar', path: '/cms/companies/list', roles: [CMS_ROLES.ADMIN] },
+      { title: 'Firma Kategorileri', path: '/cms/company-categories', roles: [CMS_ROLES.ADMIN] },
       { title: 'Satıcı Başvuruları', path: '/cms/company-approvals/applications', roles: [CMS_ROLES.ADMIN] },
       { title: 'KYC / Evrak Kontrolü', path: '/cms/company-approvals/kyc', roles: [CMS_ROLES.ADMIN] },
     ],

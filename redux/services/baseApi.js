@@ -146,6 +146,7 @@ export const baseApi = createApi({
     'Conversation',
     'Product',
     'ProductCategory',
+    'CompanyTemplate',
     'CategoryAttribute',
     'ConnectorCatalog',
     'ConnectorCategory',
