@@ -2,6 +2,7 @@
 
 import { Suspense, use, useState } from 'react';
 import Link from 'next/link';
+import { conversationCredits } from '@/lib/credit';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
@@ -761,7 +762,7 @@ function ConversationsSection({ userId, authorized }) {
   const conversations = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = data?.totalPages ?? 1;
-  // Kredi = usdToCredits(totalCost); oran backend'den (Cost.creditPerUsd).
+  // Kredi = usdToCredits(totalCost) + nativeCredits; oran backend'den (Cost.creditPerUsd).
   const { data: creditCfg } = useGetCreditConfigQuery(undefined, { skip: !authorized });
   const creditPerUsd = creditCfg?.creditPerUsd;
 
@@ -811,7 +812,7 @@ function ConversationsSection({ userId, authorized }) {
                     <TableHead>Durum</TableHead>
                     <TableHead className="text-right">Mesaj</TableHead>
                     <TableHead className="text-right">Token</TableHead>
-                    <TableHead className="text-right">Kredi</TableHead>
+                    <TableHead className="text-right" title="≈ işareti eski kayıtlar için tahmini kredi karşılığını gösterir">LLM kredisi</TableHead>
                     <TableHead className="text-right">Maliyet</TableHead>
                     <TableHead>Güncellenme</TableHead>
                   </TableRow>
@@ -843,7 +844,7 @@ function ConversationsSection({ userId, authorized }) {
                           {(c.totalTokens ?? 0).toLocaleString('tr-TR')}
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm font-medium text-foreground">
-                          {formatCredits(usdToCredits(c.totalCost, creditPerUsd))}
+                          {conversationCredits(c, creditPerUsd)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-xs text-muted-foreground">
                           {c.totalCost ? `$${Number(c.totalCost).toFixed(4)}` : '—'}

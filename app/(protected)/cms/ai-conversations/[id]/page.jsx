@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { formatCredits } from '@/lib/credit';
 import { CMS_ROLES } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { useGetCmsConversationDetailQuery } from '@/redux/services';
@@ -39,17 +40,24 @@ function formatTr(input) {
 }
 
 // Markdown öğe stilleri — @tailwindcss/typography olmadan da okunur kalsın.
+function markdownProps(props) {
+  const attrs = { ...props };
+  delete attrs.node;
+  return attrs;
+}
+
 const mdComponents = {
-  p: ({ node, ...p }) => <p className="my-1.5 leading-relaxed" {...p} />,
-  a: ({ node, ...p }) => <a className="text-primary underline underline-offset-2" target="_blank" rel="noreferrer" {...p} />,
-  ul: ({ node, ...p }) => <ul className="my-1.5 list-disc space-y-0.5 ps-5" {...p} />,
-  ol: ({ node, ...p }) => <ol className="my-1.5 list-decimal space-y-0.5 ps-5" {...p} />,
-  li: ({ node, ...p }) => <li className="leading-relaxed" {...p} />,
-  h1: ({ node, ...p }) => <h1 className="mb-1 mt-2 text-base font-semibold" {...p} />,
-  h2: ({ node, ...p }) => <h2 className="mb-1 mt-2 text-sm font-semibold" {...p} />,
-  h3: ({ node, ...p }) => <h3 className="mb-1 mt-2 text-sm font-semibold" {...p} />,
-  pre: ({ node, ...p }) => <pre className="my-2 overflow-x-auto rounded-lg bg-muted/60 p-3 font-mono text-[12px] leading-relaxed" {...p} />,
-  code: ({ node, className, children, ...rest }) => {
+  p: (p) => <p className="my-1.5 leading-relaxed" {...markdownProps(p)} />,
+  a: (p) => <a className="text-primary underline underline-offset-2" target="_blank" rel="noreferrer" {...markdownProps(p)} />,
+  ul: (p) => <ul className="my-1.5 list-disc space-y-0.5 ps-5" {...markdownProps(p)} />,
+  ol: (p) => <ol className="my-1.5 list-decimal space-y-0.5 ps-5" {...markdownProps(p)} />,
+  li: (p) => <li className="leading-relaxed" {...markdownProps(p)} />,
+  h1: (p) => <h1 className="mb-1 mt-2 text-base font-semibold" {...markdownProps(p)} />,
+  h2: (p) => <h2 className="mb-1 mt-2 text-sm font-semibold" {...markdownProps(p)} />,
+  h3: (p) => <h3 className="mb-1 mt-2 text-sm font-semibold" {...markdownProps(p)} />,
+  pre: (p) => <pre className="my-2 overflow-x-auto rounded-lg bg-muted/60 p-3 font-mono text-[12px] leading-relaxed" {...markdownProps(p)} />,
+  code: (props) => {
+    const { className, children, ...rest } = markdownProps(props);
     const isBlock = /language-/.test(className || '');
     return isBlock ? (
       <code className={cn('font-mono', className)} {...rest}>{children}</code>
@@ -57,10 +65,10 @@ const mdComponents = {
       <code className="rounded bg-muted px-1 py-0.5 font-mono text-[12px]" {...rest}>{children}</code>
     );
   },
-  table: ({ node, ...p }) => <div className="my-2 overflow-x-auto"><table className="w-full border-collapse text-sm" {...p} /></div>,
-  th: ({ node, ...p }) => <th className="border border-border bg-muted/50 px-2 py-1 text-start font-medium" {...p} />,
-  td: ({ node, ...p }) => <td className="border border-border px-2 py-1 align-top" {...p} />,
-  blockquote: ({ node, ...p }) => <blockquote className="my-2 border-s-2 border-border ps-3 text-muted-foreground" {...p} />,
+  table: (p) => <div className="my-2 overflow-x-auto"><table className="w-full border-collapse text-sm" {...markdownProps(p)} /></div>,
+  th: (p) => <th className="border border-border bg-muted/50 px-2 py-1 text-start font-medium" {...markdownProps(p)} />,
+  td: (p) => <td className="border border-border px-2 py-1 align-top" {...markdownProps(p)} />,
+  blockquote: (p) => <blockquote className="my-2 border-s-2 border-border ps-3 text-muted-foreground" {...markdownProps(p)} />,
 };
 
 function MetaItem({ icon: Icon, label, children }) {
@@ -158,6 +166,10 @@ function ConversationDetail() {
                   <span className="text-muted-foreground">Durum:</span>
                   <Badge variant={sm.variant}>{sm.label}</Badge>
                 </div>
+                <MetaItem label="LLM çağrısı">{conversation?.calls ?? '—'}</MetaItem>
+                <MetaItem label="USD tarifeli kullanım">{conversation?.totalCost ? '$' + conversation.totalCost : '—'}</MetaItem>
+                <MetaItem label="İşlenen LLM kredisi">{conversation?.debited == null ? '—' : formatCredits(conversation.debited)}</MetaItem>
+                <MetaItem label="Doğrudan kredi">{formatCredits(conversation?.nativeCredits)}</MetaItem>
                 <MetaItem label="Oluşturma">{formatTr(conversation?.createdAt)}</MetaItem>
               </div>
               {conversation?.summary && conversation.summary !== 'no summary' && (
@@ -202,6 +214,7 @@ function ConversationDetail() {
                         )}
                       </Bubble>
                     )}
+                    {m.usage && <MessageUsage usage={m.usage} />}
                     {m.system_message && (
                       <Bubble role="ai" name={assistantName} time={m.updatedAt || m.createdAt}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
@@ -244,5 +257,46 @@ export default function ConversationDetailPage() {
       />
       <ConversationDetail />
     </RoleGuard>
+  );
+}
+
+const statusText = {
+  posted: 'Hesaba işlendi', pending: 'İşlenmesi bekleniyor', failed: 'Çağrı başarısız',
+  unpriced: 'Tarife eksik', retry: 'Yeniden denendi', unconfirmed: 'Doğrulanamadı',
+};
+
+function MessageUsage({ usage }) {
+  const { calls, timings, external } = usage;
+  const awaiting = calls.filter(c => c.status === 'pending').length;
+  const stages = [
+    ['İlk bildirim', timings.feedbackMs], ['Araç sonucu', timings.toolMs],
+    ['İlk metin', timings.firstTextMs], ['Yanıt hazır', timings.answerMs], ['Mesaj gönderildi', timings.deliveredMs],
+    ['Panel verisi gönderildi', timings.panelMs], ['Öneri', timings.followUpMs ?? timings.followUpDoneMs],
+  ].filter(([, ms]) => ms != null);
+  return (
+    <details className="rounded-lg border border-border p-3 text-xs">
+      <summary className="cursor-pointer font-medium">
+        {calls.length} model çağrısı{awaiting > 0 && ` · ${awaiting} bekliyor`}
+        {timings.deliveredMs != null && ` · ${timings.deliveredMs} ms`}
+      </summary>
+      <div className="mt-2 flex flex-wrap gap-3 text-muted-foreground">
+        {stages.map(([name, ms]) => <span key={name}>{name} {ms} ms</span>)}
+      </div>
+      {calls.map((c, index) => (
+        <div key={index} className="mt-2 flex flex-wrap gap-3 border-t border-border pt-2 tabular-nums">
+          <strong>{[c.agent, c.tool, c.model].filter(Boolean).join(' · ')}</strong>
+          {c.durationMs != null && <span>{c.durationMs} ms</span>}
+          {c.tokens != null && <span>{c.measurement === 'estimated' && '≈ '}{c.tokens} token</span>}
+          {c.inputTokens != null && c.outputTokens != null && <span>Girdi {c.inputTokens} · Çıktı {c.outputTokens}</span>}
+          <span>{c.usd == null ? 'USD bedeli bilinmiyor' : '$' + c.usd}</span>
+          {c.debited != null && <span>{formatCredits(c.debited)} kredi</span>}
+          <span>{statusText[c.status]} {c.tariff}</span>
+        </div>
+      ))}
+      {usage.externalDebited != null && <p className="mt-2">Dış hizmetler için düşülen kredi {formatCredits(usage.externalDebited)}</p>}
+      {Object.entries(external).map(([status, entries]) => Object.entries(entries).map(([key, value]) => (
+        <p className="mt-2" key={status + key}>{key} · {value.count ?? '—'} işlem · {value.cost == null ? '—' : '$' + value.cost} · {statusText[status]}{value.failed > 0 && ` · ${value.failed} başarısız`}</p>
+      )))}
+    </details>
   );
 }

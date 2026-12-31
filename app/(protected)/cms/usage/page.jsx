@@ -49,21 +49,20 @@ export default function CmsUsagePage() {
   const [range, setRange] = useState('7d');
   const { data, isLoading, isFetching, error } = useGetUsageSeriesQuery(range, { skip: !authorized });
 
-  const series = data?.series ?? [];
   const totals = data?.totals ?? { totalTokens: 0, totalCost: 0, count: 0 };
-  // Kredi = usdToCredits(totalCost); oran backend'den (Cost.creditPerUsd).
+  // Kredi = usdToCredits(totalCost) + nativeCredits; oran backend'den (Cost.creditPerUsd).
   const { data: creditCfg } = useGetCreditConfigQuery(undefined, { skip: !authorized });
   const creditPerUsd = creditCfg?.creditPerUsd;
 
   const chartData = useMemo(
     () =>
-      series.map((s) => ({
+      (data?.series ?? []).map((s) => ({
         label: formatBucketLabel(s.bucket, range),
         tokens: s.totalTokens,
         cost: s.totalCost,
         requests: s.count,
       })),
-    [series, range],
+    [data?.series, range],
   );
 
   const hasData = chartData.length > 0;
@@ -97,9 +96,9 @@ export default function CmsUsagePage() {
 
       {/* KPI kartları */}
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={Coins} label="Toplam Kredi" value={formatCredits(usdToCredits(totals.totalCost, creditPerUsd))} loading={isLoading} />
+        <KpiCard icon={Coins} label="LLM kredi karşılığı" value={formatCredits(totals.credits ?? (usdToCredits(totals.totalCost, creditPerUsd) + Number(totals.nativeCredits || 0)))} loading={isLoading} />
         <KpiCard icon={Coins} label="Toplam Token" value={numberTr(totals.totalTokens)} loading={isLoading} />
-        <KpiCard icon={DollarSign} label="Toplam Maliyet" value={`$${Number(totals.totalCost || 0).toFixed(2)}`} loading={isLoading} />
+        <KpiCard icon={DollarSign} label="USD tarifeli kullanım" value={`$${Number(totals.totalCost || 0).toFixed(2)}`} loading={isLoading} />
         <KpiCard icon={MessageSquare} label="İstek Sayısı" value={numberTr(totals.count)} loading={isLoading} />
       </div>
 
