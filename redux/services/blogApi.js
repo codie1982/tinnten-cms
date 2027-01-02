@@ -12,7 +12,7 @@ export const blogApi = baseApi.injectEndpoints({
       providesTags: ['Blog'],
     }),
     getBlogPost: build.query({
-      query: (slug) => post(slug),
+      query: ({ slug, locale }) => ({ url: post(slug), params: { locale } }),
       transformResponse: (res) => res.data.post,
       keepUnusedDataFor: 0,
     }),
@@ -24,7 +24,7 @@ export const blogApi = baseApi.injectEndpoints({
       invalidatesTags: ['Blog'],
     }),
     deleteBlogDraft: build.mutation({
-      query: ({ slug, revision }) => ({ url: post(slug), method: 'DELETE', body: { revision } }),
+      query: ({ slug, revision, locale }) => ({ url: post(slug), method: 'DELETE', body: { revision, locale } }),
       invalidatesTags: ['Blog'],
     }),
   }),
